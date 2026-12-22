@@ -161,7 +161,7 @@ namespace renderer_performance
 		void post_load() override
 		{
 			// Compared with KisakCOD rb_backend.cpp RB_SwapBuffers. QoS adds
-			// a focus/critical-section Sleep(16) before Present (103B383D), so
+			// a DB/lock wait before Present (103B383D, patched to Sleep(0)), so
 			// measure both boundaries rather than mislabeling that wait as GPU work.
 			const auto swap = game::game_offset(0x103B46DE);
 			const auto present = game::game_offset(0x103B3861);

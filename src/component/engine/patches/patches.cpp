@@ -2167,6 +2167,15 @@ namespace patches
 			check(0x102C44A8, "\xE8\xB3\x49\xFB\xFF", 5);
 			check(0x103F6960, "\x6A\x40", 2);
 			check(0x103F6969, "\x6A\x1E", 2);
+			// QoS 1.1 RB_SwapBuffers adds a second limiter absent in KisakCOD.
+			// Both server-start lock contention and an unfinished DB registration
+			// (11A761F1 == 0) reach this same Sleep(16), even at com_maxfps 0.
+			// Check both branches and the Sleep import slot after relocation.
+			check(0x103B3825, "\x85\xC0\x74\x14", 4);
+			check(0x103B383A, "\x00\x75\x08\x6A\x10\xFF\x15", 7);
+			const std::uintptr_t sleep_slot = game::game_offset(0x10476240);
+			check(0x103B3841, reinterpret_cast<const char*>(&sleep_slot), sizeof(sleep_slot));
+			check(0x103B3845, "\x8B\x0D", 2);
 
 			utils::hook::call(game::game_offset(0x103BE15B), register_fullscreen_for_window_parms);
 			utils::hook::nop(game::game_offset(0x103BE16D), 5);
@@ -2174,6 +2183,10 @@ namespace patches
 				game::dvar_flags::saved | game::dvar_flags::latched);
 			utils::hook::set<std::uint8_t>(game::game_offset(0x103F6961), game::dvar_flags::saved);
 			utils::hook::set<std::uint8_t>(game::game_offset(0x103F696A), 85);
+			// Yield to ready workers without imposing a 16 ms floor. Keep both
+			// lock paths, Com_Frame timing and Present intact. Remove with native
+			// swap replacement. Verify across map changes, Alt-Tab and vid_restart.
+			utils::hook::set<std::uint8_t>(game::game_offset(0x103B383E), 0);
 		}
 
 		HWND __stdcall create_window_ex_stub(DWORD ex_style, LPCSTR class_name, LPCSTR window_name, DWORD style, int x, int y, int width, int height, HWND parent, HMENU menu, HINSTANCE inst, LPVOID param)
@@ -2319,6 +2332,11 @@ namespace patches
 
 			if (type == game::DVAR_TYPE_BOOL)
 			{
+				// QoS 103AFC02 defaults VSync on. Only change first registration,
+				// leaving archived choices and renderer re-registration alone.
+				if (!_stricmp(dvarName, "r_vsync"))
+					value.enabled = false;
+
 				auto* var = find_dvar(dvars::overrides::register_bool_overrides, dvarName);
 				if (var)
 				{
@@ -2667,6 +2685,8 @@ namespace patches
 				game::Com_Printf(0, "Renderer cache: %ux%u windowed=%i refresh=%u interval=0x%08X timer1ms=%i\n",
 					present->BackBufferWidth, present->BackBufferHeight, present->Windowed,
 					present->FullScreen_RefreshRateInHz, present->PresentationInterval, timer_period_active_);
+				game::Com_Printf(0, "Pre-Present yield: %u ms (expected 0)\n",
+					static_cast<unsigned>(*reinterpret_cast<const std::uint8_t*>(game::game_offset(0x103B383E))));
 				if (present->PresentationInterval != D3DPRESENT_INTERVAL_IMMEDIATE)
 				{
 					game::Com_Printf(0, "VSync can limit FPS to the display refresh rate. Use r_vsync 0; vid_restart for higher FPS.\n");
