@@ -167,7 +167,10 @@ unavailable or the user is not signed in, the client warns that online services
 require signing into Steam and continues with offline play. A sign-out after
 initialization produces the same warning once, not every frame. Failed SDK
 initialization retries automatically every five seconds, with repeated identical
-errors suppressed. Run `steam_init` to request an immediate attempt after
+errors suppressed. While Steam is closed the client only checks whether it has
+started, because each failed SDK attempt permanently uses 32 MB of the game's
+address space. With Steam running, automatic retries stop after three failures.
+Run `steam_init` to request an immediate attempt after
 starting/signing into Steam. A build generated
 without SDK support also warns and retains offline play.
 
@@ -253,7 +256,8 @@ corresponding source information; the adapter does not link its library code.
 Protocol-layout declarations are attributed to the
 [IW4x Companion manual](https://github.com/iw4x/companion/blob/main/libcompanion/doc/manual.cli).
 
-- `steam_init`: retry SDK initialization; print a nonfatal warning on failure.
+- `steam_init`: retry SDK initialization and re-enable automatic retries; print a
+  nonfatal warning on failure.
 - `steam_status`: show actual App ID, Steam user, online state and current lobby.
   Also reports `public`, native stats `fetched`, and `dirty` progression flags.
   Public matchmaking uses the native profile/stat serializer on hosts and guests;

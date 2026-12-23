@@ -357,6 +357,16 @@ namespace steam_matchmaking
 					unavailable("Install the SDK's x86 steam_api.dll beside the game executable.");
 					return;
 				}
+				// Every failed SteamAPI_InitEx leaves a 32 MiB IPC block reserved.
+				// Retrying every five seconds without Steam therefore exhausts the
+				// game's 2 GiB address space within minutes. This check is free.
+				if (!SteamAPI_IsSteamRunning())
+				{
+					failed_inits_ = 0;
+					unavailable("Steam is not running.");
+					return;
+				}
+				if (failed_inits_ >= max_failed_inits) return;
 				// The SDK can immediately send GamesPlayed. Install Companion's
 				// hook first so its initial report is captured for registration resend.
 				if (!presence_.prepare())
@@ -368,8 +378,11 @@ namespace steam_matchmaking
 				if (SteamAPI_InitEx(&error) != k_ESteamAPIInitResult_OK)
 				{
 					unavailable(error);
+					if (++failed_inits_ >= max_failed_inits)
+						console::warn("Steam: automatic retries stopped to save memory. Use steam_init or restart Steam to try again.\n");
 					return;
 				}
+				failed_inits_ = 0;
 				active_ = true;
 				if (!SteamUser() || !SteamUtils() || !SteamFriends() || !SteamMatchmaking())
 				{
@@ -396,6 +409,12 @@ namespace steam_matchmaking
 				presence_.initialize(SteamUtils()->GetAppID());
 				update_identity();
 				status();
+			}
+
+			void retry_initialize()
+			{
+				failed_inits_ = 0;
+				initialize();
 			}
 
 			void pump()
@@ -830,6 +849,8 @@ namespace steam_matchmaking
 		private:
 			bool active_ = false, pending_ = false, stopped_ = false;
 			ULONGLONG next_init_attempt_ = 0;
+			static constexpr int max_failed_inits = 3;
+			int failed_inits_ = 0;
 			std::string last_init_error_;
 			bool offline_warning_shown_ = false;
 			ULONGLONG last_stats_save_ = 0;
@@ -1860,7 +1881,7 @@ namespace steam_matchmaking
 					}
 				}, scheduler::main);
 			};
-			command::add("steam_init", [enqueue]() { enqueue([](service& s) { s.initialize(); }); });
+			command::add("steam_init", [enqueue]() { enqueue([](service& s) { s.retry_initialize(); }); });
 			command::add("steam_status", [enqueue]() { enqueue([](service& s) { s.status(); }); });
 			command::add("steam_presence_status", [enqueue]() { enqueue([](service& s) { s.presence_status(); }); });
 			command::add("steam_presence_retry", [enqueue]() { enqueue([](service& s) { s.presence_retry(); }); });
