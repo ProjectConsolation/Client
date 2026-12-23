@@ -1489,6 +1489,12 @@ namespace fastfiles
 				}
 			}
 
+			// Optional weapon pack. Same condition as patch_consolation so it is submitted once, after common_mp.
+			if (should_load_patch_consolation && zone_file_exists("csl_dlc01_wp"))
+			{
+				patch_zones.push_back(make_override_zone("csl_dlc01_wp"));
+			}
+
 			return patch_zones;
 		}
 
