@@ -19,6 +19,7 @@ namespace bots
 		game::dvar_s* bot_difficulty = nullptr;
 		constexpr int CLIENT_STRIDE = 688916;
 		constexpr int PS_ORIGIN_OFFSET = 0x20;
+		constexpr int PS_CLIENTNUM_OFFSET = 0xE8;
 		constexpr int PS_MAXHEALTH_OFFSET = 0x32C4;
 		constexpr int CLIENT_ENTITYPTR_OFF = 0x2128C;
 		constexpr int CLIENT_LAST_USERCMD_OFF = 0x20E9C;
@@ -322,6 +323,7 @@ namespace bots
 		static int s_last_progress_time[MAX_CLIENTS] = {};
 		static float s_last_progress_origin[MAX_CLIENTS][3] = {};
 		static combat::life_health s_life_health[MAX_CLIENTS]{};
+		static bool s_bot_client[MAX_CLIENTS]{};
 		static bool s_health_server_initialized = false;
 		static int s_health_server_id = 0;
 		static targeting::sight_sample s_sight[MAX_CLIENTS][MAX_CLIENTS]{};
@@ -733,6 +735,56 @@ namespace bots
 			combat::cap_health(ent->health, ps_health, maxhp);
 		}
 
+		std::uintptr_t s_damage_multiplier{};
+		constexpr float exact_damage = 1.0f;
+
+		int __cdecl takes_exact_damage(const std::uint8_t* ps)
+		{
+			const int idx = bot_state_index(*reinterpret_cast<const int*>(ps + PS_CLIENTNUM_OFFSET));
+			return idx >= 0 && s_bot_client[idx] ? 1 : 0;
+		}
+
+		// QoS PC 1.1 G_DamageClient (1016FB80) scales weapon and hit-location
+		// damage by cover, PERK_EXTRA_HEALTH and class resistance (101E6280, EAX =
+		// playerState, result in XMM0). The caller keeps its hit-location value in
+		// XMM2. Bots take the weapon's damage unscaled, like a CoD4 player.
+		__declspec(naked) void damage_multiplier_stub()
+		{
+			__asm
+			{
+				push eax
+				call dword ptr[s_damage_multiplier]
+				sub esp, 20h
+				movups [esp], xmm0
+				movups [esp + 10h], xmm2
+				push dword ptr[esp + 20h]
+				call takes_exact_damage
+				add esp, 4
+				movups xmm2, [esp + 10h]
+				movups xmm0, [esp]
+				add esp, 24h
+				test eax, eax
+				je done
+				movss xmm0, dword ptr[exact_damage]
+			done:
+				ret
+			}
+		}
+
+		void install_exact_damage_patch()
+		{
+			const auto site = game::game_offset(0x1016FC29);
+			constexpr unsigned char expected[] = {0x8B, 0xC5, 0xE8, 0x50, 0x66, 0x07, 0x00,
+				0xF3, 0x0F, 0x2A, 0x4C, 0x24, 0x20};
+			if (std::memcmp(reinterpret_cast<void*>(site), expected, sizeof(expected)) != 0)
+			{
+				console::warn("Bots: damage patch skipped: unexpected engine instructions\n");
+				return;
+			}
+			s_damage_multiplier = game::game_offset(0x101E6280);
+			utils::hook::call(site + 2, damage_multiplier_stub);
+		}
+
 		void __cdecl client_enter_world_hook()
 		{
 			const int func_loc = game::game_offset(0x101AA270);
@@ -745,6 +797,7 @@ namespace bots
 			{
 				for (int i = 0; i < MAX_CLIENTS; ++i) { s_sight[client_idx][i] = {}; s_sight[i][client_idx] = {}; }
 				s_life_health[client_idx] = {};
+				s_bot_client[client_idx] = false;
 			}
 		}
 
@@ -775,6 +828,7 @@ namespace bots
 
 			const int bot_idx = static_cast<int>((client - clients_base) / CLIENT_STRIDE);
 			if (bot_state_index(bot_idx) < 0) return;
+			s_bot_client[bot_idx] = true;
 			sanitize_bot_health(bot_idx, true);
 
 			game::usercmd_t cmd = {};
@@ -1139,6 +1193,8 @@ namespace bots
 			utils::hook::call(game::game_offset(0x10414440), client_enter_world_hook);
 			utils::hook::jump(reinterpret_cast<std::uintptr_t>(game::SV_BotUserMove.get()), sv_bot_user_move_hook);
 
+			install_exact_damage_patch();
+
 			std::fill_n(s_tracked_target, MAX_CLIENTS, -1);
 			scheduler::loop([] { initialize_server_bot_health(); }, scheduler::main);
 
@@ -1163,6 +1219,9 @@ namespace bots
 
 		void pre_destroy() override
 		{
+			if (s_damage_multiplier)
+				utils::hook::call(game::game_offset(0x1016FC2B), s_damage_multiplier);
+
 			const auto health_site = game::game_offset(0x10414440);
 			utils::hook::set<std::uint8_t>(health_site + 0, 0xE8);
 			utils::hook::set<std::uint8_t>(health_site + 1, 0x2B);

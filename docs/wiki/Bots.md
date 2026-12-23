@@ -66,6 +66,10 @@ life. Kill existing bots once to test the changed spawn health. Runtime checks
 retain each life’s chosen maximum without healing wounds or reviving dead bots.
 Starting another server/map initializes the setting from game settings again.
 
+Bots take exactly the weapon's damage multiplied by its hit-location value.
+QoS's hidden reductions for cover, the extra-health perk and class resistance
+still apply to players, but no longer to bots.
+
 ## Notes
 
 Target selection adapts threat/sight separation and close-target retention from
