@@ -54,8 +54,7 @@ namespace gamepad::unstable::controller::engine
         mov dword ptr [ecx + 8], 0
         // Pulse alpha independently of the player's warning-color dvars.
         // Keep native fade/visibility, and do not disturb SSE or the FPU stack.
-        mov eax, warning_time_slot
-        mov eax, [eax]
+        mov eax, warning_time_slot // Loads the slot address stored in the variable.
         mov eax, [eax]
         and eax, 1023
         cmp eax, 512
