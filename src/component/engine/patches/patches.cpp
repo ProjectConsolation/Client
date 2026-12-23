@@ -8,6 +8,7 @@
 #include "traversal_camera_policy.hpp"
 #include "ui_directive_abi.hpp"
 #include "network_security.hpp"
+#include "config_string_chunk.hpp"
 #include "killcam_hud.hpp"
 #include "headset_presence.hpp"
 #include "component/utils/resources.hpp"
@@ -403,6 +404,58 @@ namespace patches
 			utils::hook::nop(site, 14);
 			utils::hook::jump(site, melee_launch_stub);
 		}
+
+		std::uintptr_t config_string_first_chunk{};
+		std::uintptr_t config_string_next_chunk{};
+
+		int __cdecl config_string_chunk_length(const char* value, int sent, int remaining, int index)
+		{
+			return config_string::chunk_length(value, sent, remaining, index);
+		}
+
+		__declspec(naked) void config_string_chunk_stub()
+		{
+			// QoS PC 1.1 SV_SetConfigstring (102F6080) chunk loop: EBP = sent,
+			// EDI = remaining, ESI = chunk length, stack +10 = value, +430 = index.
+			__asm
+			{
+				mov eax, dword ptr[esp + 430h]
+				mov edx, dword ptr[esp + 10h]
+				push eax
+				push edi
+				push ebp
+				push edx
+				call config_string_chunk_length
+				add esp, 10h
+				mov esi, eax
+				test ebp, ebp
+				jne next_chunk
+				mov bl, 78h
+				jmp dword ptr[config_string_first_chunk]
+			next_chunk:
+				jmp dword ptr[config_string_next_chunk]
+			}
+		}
+
+		// Registering a weapon during a match resends the whole weapon list. A
+		// chunk that began with a separator lost it on the client, joining two
+		// names and dropping the game with "Weapon index mismatch".
+		void install_config_string_chunk_patch()
+		{
+			const auto site = game::game_offset(0x102F6217);
+			constexpr unsigned char expected[] = {0x85, 0xED, 0x75, 0x04, 0xB3, 0x78, 0xEB, 0x08,
+				0x3B, 0xFE, 0x0F, 0x9E, 0xC3, 0x80, 0xC3, 0x79, 0x8B, 0x54, 0x24, 0x10};
+			if (std::memcmp(reinterpret_cast<void*>(site), expected, sizeof(expected)) != 0)
+			{
+				console::warn("[server] config string patch skipped: unexpected engine instructions\n");
+				return;
+			}
+			config_string_next_chunk = game::game_offset(0x102F621F);
+			config_string_first_chunk = game::game_offset(0x102F6227);
+			utils::hook::nop(site, 8);
+			utils::hook::jump(site, config_string_chunk_stub);
+		}
+
 		const char* movement_mode_names[] = { "stock", "iw3" };
 		int applied_movement_mode = -1;
 
@@ -2580,6 +2633,7 @@ namespace patches
 				bg_improvedMeleeLunge = dvars::Dvar_RegisterBool("bg_improvedMeleeLunge", 0,
 					"Use COD4 distance-based melee launch speed", game::dvar_flags::replicated);
 				install_melee_launch_patch();
+				install_config_string_chunk_patch();
 				pm_allowProne = dvars::Dvar_RegisterInt("pm_allowProne",
 					"Prone permission: 0 disabled, 1 enabled with native clearance, 2 stock weapon rules.",
 					2, 0, 2, game::dvar_flags::replicated);
