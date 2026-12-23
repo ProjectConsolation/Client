@@ -20,6 +20,12 @@ namespace legacy_switching::policy
       && (native_result_state == 3 || native_result_state == 4);
   }
 
+  // Weapon states 5 (firing) and 6 (rechambering), as in CoD4.
+  constexpr bool keeps_bolt(unsigned state, bool needs_rechamber)
+  {
+    return state == 6 || (state == 5 && needs_rechamber);
+  }
+
   constexpr unsigned force_idle(unsigned animation)
   {
     return ((animation & 0x200u) ^ 0x200u) | 1u;

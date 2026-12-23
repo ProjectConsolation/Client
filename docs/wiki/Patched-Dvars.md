@@ -35,15 +35,20 @@ texture presets and the real `r_vsync` presentation control; rollback dvars
 are not additional V-Sync controls. These source additions require regenerating
 the project, rebuilding the client, and an in-game layout/navigation test.
 
-`pm_legacySwitching` is a replicated host-controlled boolean (default `0`).
-It preserves sprint weapon animations during native switching and accepted
-drop cancellation. The validated raise path retains weapon state `1`, raise
-timing and spread updates without starting a switch animation while sprinting;
-`0` restores stock behavior. The behavior is adapted from
-IW6x Toybox's MW2 mechanics, but uses QoS' single-hand animation/state layout
-and native validity checks. QoS state `5` means firing and is deliberately
-not treated as IW6's raising state. Multiplayer prediction and cancellation
-still require testing with the rebuilt DLL on both peers.
+`pm_legacySwitching` is a replicated host-controlled boolean (default `0`)
+for COD4-style weapon handling. `0` restores stock behavior. When enabled:
+
+- Selecting the held weapon again while it is being put away ends the put-away
+  animation, so the weapon is ready immediately.
+- Switching while sprinting plays no switch animation. The sprint animation
+  blends out through weapon animation `1` (force idle), and raise timing and
+  spread updates are kept.
+- Starting a sprint while working the bolt of a bolt-action weapon keeps the
+  weapon state, timers and arm animation, so the bolt finishes.
+
+Native validity checks still decide whether a switch or cancellation is
+allowed. It replaces the short-lived `pm_weap_iw3switching` dvar. Multiplayer
+prediction still requires testing with the rebuilt DLL on both peers.
 
 The native ammo warning keeps the binding-aware Reload prompt when reserve
 ammo exists. Without reserve, it displays pulsating yellow **LOW AMMO** while

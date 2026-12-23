@@ -12,11 +12,11 @@ namespace legacy_switching
   namespace
   {
     game::dvar_s* enabled{};
-    game::dvar_s* iw3_switching{};
     utils::hook::detour begin_hook, check_hook, raise_hook;
     void* begin_original{};
     void* check_original{};
     void* raise_original{};
+    std::uintptr_t start_sprint_original{};
 
     // QoS 1021E320 is called only after FinishWeaponChange has validated and
     // committed the new weapon. EAX=ps, EDX=anim, XMM0=spread, stack=raise time
@@ -62,8 +62,7 @@ namespace legacy_switching
 
     int __cdecl begin(unsigned char* ps, int weapon, int quick)
     {
-      const bool preserve = policy::sprint_animation(enabled && enabled->current.enabled, field(ps, 12));
-      const bool sprinting = policy::sprint_animation(iw3_switching && iw3_switching->current.enabled, field(ps, 12));
+      const bool sprinting = policy::sprint_animation(enabled && enabled->current.enabled, field(ps, 12));
       const auto old_state = field(ps, 244);
       const auto animation = field(ps, 4336);
       int result;
@@ -77,15 +76,14 @@ namespace legacy_switching
         pop esi
         mov result, eax
       }
-      if (preserve) field(ps, 4336) = animation;
-      // 1021E603 skips the drop animation while sprinting, which leaves the
-      // sprint clip current until the raise replaces it. Go to force idle (1),
-      // which has no animation, so the sprint clip blends out. The 200h bit is
-      // the restart toggle, as in 1021D500. pm_legacySwitching keeps the clip.
-      else if (sprinting && policy::started_drop(old_state, field(ps, 244)))
+      // No switch animation while sprinting. 1021E603 leaves the sprint clip
+      // current, so go to force idle (1), which has no animation, and let the
+      // sprint clip blend out. The 200h bit is the restart toggle, as in 1021D500.
+      if (sprinting)
       {
-        field(ps, 4336) = policy::force_idle(animation);
-        field(ps, 0x98) = 0;
+        const bool dropping = policy::started_drop(old_state, field(ps, 244));
+        field(ps, 4336) = dropping ? policy::force_idle(animation) : animation;
+        if (dropping) field(ps, 0x98) = 0;
       }
       return result;
     }
@@ -94,29 +92,66 @@ namespace legacy_switching
     {
       auto* ps = *reinterpret_cast<unsigned char**>(pm);
       const auto state = field(ps, 244);
-      const bool preserve = policy::sprint_animation(enabled && enabled->current.enabled, field(ps, 12));
       const auto weapon = field(ps, 240);
       const auto requested = *reinterpret_cast<const unsigned short*>(pm + 12);
-      const auto animation = field(ps, 4336);
       int result;
       __asm {
         mov eax, pm
         call dword ptr [check_original]
         mov result, eax
       }
-      // Restore only if the native path actually accepted cancellation. Do not
+      // Act only if the native path actually accepted cancellation. Do not
       // bypass mantle, cover, ladder, ownership, reload or frozen-player checks.
-      if (preserve && policy::cancelled_drop(state, weapon, requested, field(ps, 244)))
-        field(ps, 4336) = animation;
       // QoS 1021DB70 readies the weapon and clears weaponTime (+40), then force
       // idle (1) is set, which has no animation. The drop clip keeps the torso
       // until torsoTimer (+98) expires; end it so the idle blends in at once.
-      if (iw3_switching && iw3_switching->current.enabled
+      if (enabled && enabled->current.enabled
           && policy::cancelled_drop(state, weapon, requested, field(ps, 244)))
       {
         field(ps, 0x98) = 0;
       }
       return result;
+    }
+
+    // PM_StartSprint (101E4C40, ps in ESI, pm on the stack) readies the weapon
+    // and clears its timers, which restarts or cuts off a bolt being worked.
+    // CoD4 leaves the weapon alone and raises the sprint pose afterwards.
+    void __cdecl start_sprint(unsigned char* ps, void* pm)
+    {
+      constexpr unsigned kept[] = {
+        0x40,  // weaponTime
+        0x48,  // weaponDelay
+        0x98,  // torsoTimer: the arms stay on the bolt clip
+        0xF4,  // weapon state
+        0x10F0 // weapon animation
+      };
+      const auto weapon = field(ps, 0xF0);
+      const bool needs_rechamber = (field(ps, 0xDC4 + (weapon >> 5) * 4) >> (weapon & 31)) & 1;
+      const bool keep = enabled && enabled->current.enabled
+        && policy::keeps_bolt(field(ps, 0xF4), needs_rechamber);
+      unsigned saved[std::size(kept)];
+      for (std::size_t i = 0; i < std::size(kept); ++i) saved[i] = field(ps, kept[i]);
+      __asm {
+        push esi
+        mov esi, ps
+        push pm
+        call dword ptr [start_sprint_original]
+        add esp, 4
+        pop esi
+      }
+      if (!keep) return;
+      for (std::size_t i = 0; i < std::size(kept); ++i) field(ps, kept[i]) = saved[i];
+    }
+
+    __declspec(naked) void start_sprint_stub()
+    {
+      __asm {
+        push [esp + 4]
+        push esi
+        call start_sprint
+        add esp, 8
+        ret
+      }
     }
 
     __declspec(naked) void begin_stub()
@@ -165,12 +200,16 @@ namespace legacy_switching
       check_original = check_hook.get_original();
       raise_hook.create(game::game_offset(0x1021E320), raise_stub);
       raise_original = raise_hook.get_original();
+      const auto sprint_call = game::game_offset(0x101E4EF5);
+      start_sprint_original = game::game_offset(0x101E4C40);
+      if (*reinterpret_cast<const unsigned char*>(sprint_call) == 0xE8
+          && sprint_call + 5 + *reinterpret_cast<const std::int32_t*>(sprint_call + 1) == start_sprint_original)
+        utils::hook::call(sprint_call, start_sprint_stub);
+      else
+        console::warn("[movement] sprinting while working the bolt skipped: unexpected engine instructions\n");
       scheduler::once([] {
         enabled = dvars::Dvar_RegisterBool("pm_legacySwitching", false,
-          "Suppress sprint switch animations; retain native switching validation, state 1 and raise timing (0 = stock QoS).",
-          game::dvar_flags::replicated);
-        iw3_switching = dvars::Dvar_RegisterBool("pm_weap_iw3switching", false,
-          "Switching back while a weapon is being put away readies it at once, as in CoD4 (0 = stock QoS).",
+          "CoD4 weapon handling: rapid switching, no switch animation while sprinting, and sprinting does not interrupt the bolt (0 = stock QoS).",
           game::dvar_flags::replicated);
       }, scheduler::main);
     }
