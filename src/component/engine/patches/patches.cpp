@@ -48,6 +48,73 @@ namespace patches
 		game::dvar_s* r_blur_extra{};
 		game::dvar_s* cl_drawping{};
 		std::uintptr_t packet_last_error_original{};
+		// Scaleform's arena allocator (100025B0/10002640) returns its one 24 MB
+		// VirtualAlloc block on every renderer restart and requests it again at
+		// once. After a map the 32-bit address space may have no 24 MB gap left,
+		// which ended the game with "Out of memory" on disconnect. Keep the
+		// block and hand it back; both run on the renderer's restart path.
+		constexpr std::size_t scaleform_arena_size = 0x1800000;
+		void* scaleform_arena{};
+		std::uintptr_t scaleform_arena_alloc_original{};
+
+		void* __cdecl take_scaleform_arena(const std::size_t size)
+		{
+			if (!scaleform_arena || size != scaleform_arena_size) return nullptr;
+			auto* const block = scaleform_arena;
+			scaleform_arena = nullptr;
+			std::memset(block, 0, size); // VirtualAlloc memory starts zeroed
+			return block;
+		}
+
+		__declspec(naked) void scaleform_arena_alloc_stub()
+		{
+			// EDI = size; returns the block in EAX, like 1026F100.
+			__asm
+			{
+				push edi
+				call take_scaleform_arena
+				add esp, 4
+				test eax, eax
+				jnz done
+				jmp dword ptr[scaleform_arena_alloc_original]
+			done:
+				ret
+			}
+		}
+
+		BOOL WINAPI scaleform_arena_free_stub(void* block, const SIZE_T size, const DWORD type)
+		{
+			MEMORY_BASIC_INFORMATION info{};
+			if (!scaleform_arena && VirtualQuery(block, &info, sizeof(info)) == sizeof(info)
+				&& info.AllocationBase == block && info.State == MEM_COMMIT
+				&& info.RegionSize == scaleform_arena_size)
+			{
+				scaleform_arena = block;
+				return TRUE;
+			}
+			return VirtualFree(block, size, type);
+		}
+
+		void install_scaleform_arena_patch()
+		{
+			const auto alloc_call = game::game_offset(0x100025BD);
+			const auto free_call = game::game_offset(0x1000269D);
+			constexpr unsigned char before_free[] = {0x68, 0x00, 0x80, 0x00, 0x00, 0x53, 0x50};
+			if (*reinterpret_cast<const unsigned char*>(alloc_call) != 0xE8
+				|| alloc_call + 5 + *reinterpret_cast<const std::int32_t*>(alloc_call + 1) != game::game_offset(0x1026F100)
+				|| std::memcmp(reinterpret_cast<const void*>(free_call - 7), before_free, sizeof(before_free)) != 0
+				|| *reinterpret_cast<const std::uint16_t*>(free_call) != 0x15FF
+				|| *reinterpret_cast<const std::uintptr_t*>(free_call + 2) != game::game_offset(0x104761F0))
+			{
+				console::warn("[memory] Scaleform arena reuse skipped: unexpected engine instructions\n");
+				return;
+			}
+			scaleform_arena_alloc_original = game::game_offset(0x1026F100);
+			utils::hook::nop(free_call, 6);
+			utils::hook::call(free_call, scaleform_arena_free_stub);
+			utils::hook::call(alloc_call, scaleform_arena_alloc_stub);
+		}
+
 		int packet_last_error_stub()
 		{
 			const int error = utils::hook::invoke<int>(packet_last_error_original);
@@ -2614,6 +2681,7 @@ namespace patches
 	public:
 		void post_load() override
 		{
+			install_scaleform_arena_patch();
 			const auto packet_error_call = game::game_offset(0x1024482D);
 			constexpr unsigned char packet_error_tail[] = {0x3d, 0x33, 0x27, 0x00, 0x00, 0x74, 0x1f};
 			if (*reinterpret_cast<const unsigned char*>(packet_error_call) == 0xe8
