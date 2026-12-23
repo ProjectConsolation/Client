@@ -55,6 +55,21 @@ These asset-pool changes allocate approximately 680 KiB of additional backing st
 not alter the engine hunk or zone-memory limit. T4M's hard-coded `g_mem` addresses and byte values
 belong to World at War and are not applied to QoS without a separate QoS-specific verification.
 
+### Bullet Penetration
+
+The stock game loads a table of penetration depths (`info/bullet_penetration_mp`) but never reads
+it, so every bullet stops at the first player or wall. Project: Consolation applies the table as
+*Call of Duty 4* does:
+
+- A weapon's penetration class (small, medium or large) and the surface decide how deep a bullet
+  can go. The shallower of the entry and exit surface counts.
+- The bullet loses damage in proportion to the thickness it crossed, and stops when none is left.
+- Medium and large classes, which include the sniper rifles, also pass through players and can hit
+  the player behind. The small class stops at the first player.
+
+The server decides damage, so the host needs this client. `com_bullet_penetrationEnabled 0` turns
+penetration off.
+
 ### [[Commands]]
 
 Advanced helper commands such as `addbot`, `listassetpool`, `dvarDump`, and `commandDump`.
