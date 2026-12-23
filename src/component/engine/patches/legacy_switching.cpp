@@ -12,6 +12,7 @@ namespace legacy_switching
   namespace
   {
     game::dvar_s* enabled{};
+    game::dvar_s* iw3_switching{};
     utils::hook::detour begin_hook, check_hook, raise_hook;
     void* begin_original{};
     void* check_original{};
@@ -96,6 +97,16 @@ namespace legacy_switching
       // bypass mantle, cover, ladder, ownership, reload or frozen-player checks.
       if (preserve && policy::cancelled_drop(state, weapon, requested, field(ps, 244)))
         field(ps, 4336) = animation;
+      // CoD4 PM_Weapon_Idle clears weaponTime when switching back cancels a
+      // drop. QoS 1021DB70 keeps the drop's weaponTime (+40) and torsoTimer
+      // (+98), so the ready weapon stays lowered and cannot fire until both
+      // expire. Force idle has no animation; the idle resumes by itself.
+      if (iw3_switching && iw3_switching->current.enabled
+          && policy::cancelled_drop(state, weapon, requested, field(ps, 244)))
+      {
+        field(ps, 0x40) = 0;
+        field(ps, 0x98) = 0;
+      }
       return result;
     }
 
@@ -148,6 +159,9 @@ namespace legacy_switching
       scheduler::once([] {
         enabled = dvars::Dvar_RegisterBool("pm_legacySwitching", false,
           "Suppress sprint switch animations; retain native switching validation, state 1 and raise timing (0 = stock QoS).",
+          game::dvar_flags::replicated);
+        iw3_switching = dvars::Dvar_RegisterBool("pm_weap_iw3switching", false,
+          "Switching back while a weapon is being put away readies it at once, as in CoD4 (0 = stock QoS).",
           game::dvar_flags::replicated);
       }, scheduler::main);
     }
