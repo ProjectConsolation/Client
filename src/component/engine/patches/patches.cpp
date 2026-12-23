@@ -405,6 +405,89 @@ namespace patches
 			utils::hook::jump(site, melee_launch_stub);
 		}
 
+		// CoD4 BG_ExecuteCommand input (KisakCOD bg_local.h animScriptCommand_t).
+		struct anim_script_command
+		{
+			std::int16_t body_part[2];
+			std::int16_t anim_index[2]; // negative: that slot of the held weapon's animations
+			std::int16_t duration[2];
+			void* sound;
+		};
+		static_assert(sizeof(anim_script_command) == 0x10);
+
+		// Weapon animation slots 6 (rechamber) and 30 (ads_rechamber), torso only.
+		anim_script_command rechamber_command{ {2, 0}, {-6, 0}, {0, 0}, nullptr };
+		anim_script_command ads_rechamber_command{ {2, 0}, {-30, 0}, {0, 0}, nullptr };
+		constexpr int rechamber_event = 0x100; // above every native script event
+		constexpr int ads_rechamber_event = 0x101;
+		std::uintptr_t weapon_anim_event{};
+		std::uintptr_t execute_anim_command{};
+		std::uintptr_t tls_index_slot{};
+
+		__declspec(naked) void weapon_anim_event_stub()
+		{
+			// QoS PC 1.1 PM_StartWeaponAnim (1021D500) event call: EAX = playerState,
+			// ECX = event, stack = isContinue, force. The scaled clip length is in
+			// the player's thread-local slot, as for native weapon events.
+			__asm
+			{
+				cmp ecx, 100h
+				je hip
+				cmp ecx, 101h
+				je ads
+				jmp dword ptr[weapon_anim_event]
+			hip:
+				push edi
+				mov edi, eax
+				lea eax, rechamber_command
+				jmp run
+			ads:
+				push edi
+				mov edi, eax
+				lea eax, ads_rechamber_command
+			run:
+				push 1 // force
+				push 0 // isContinue
+				push 1 // setTimer
+				call dword ptr[execute_anim_command]
+				add esp, 0Ch
+				mov edx, dword ptr[tls_index_slot]
+				mov edx, [edx]
+				mov ecx, dword ptr fs:[2Ch]
+				mov ecx, [ecx + edx * 4]
+				mov ecx, [ecx + 58h]
+				mov edx, [edi + 0E8h]
+				imul edx, edx, 960h
+				mov dword ptr[ecx + edx + 27A30h], 0
+				pop edi
+				ret
+			}
+		}
+
+		// QoS kept CoD4's bolt-action state (PM_Weapon_CheckForRechamber, 102202F0)
+		// but left WEAP_RECHAMBER and WEAP_ADS_RECHAMBER without an animation, so
+		// the weapon stayed on its firing clip. Only boltAction weapons get here.
+		void install_bolt_action_patch()
+		{
+			const auto call_site = game::game_offset(0x1021D581);
+			const auto table = game::game_offset(0x104B32D0);
+			constexpr unsigned char expected[] = {0x6A, 0x01, 0x6A, 0x00, 0x8B, 0xCF, 0x8B, 0xC6,
+				0xE8, 0x4A, 0xA1, 0xFF, 0xFF, 0x83, 0xC4, 0x08};
+			const auto* const events = reinterpret_cast<const int*>(table);
+			if (std::memcmp(reinterpret_cast<void*>(call_site - 8), expected, sizeof(expected)) != 0
+				|| events[2] != 3 || events[4] != -1 || events[7] != -1)
+			{
+				console::warn("[weapons] bolt-action patch skipped: unexpected engine instructions\n");
+				return;
+			}
+			weapon_anim_event = game::game_offset(0x102176D0);
+			execute_anim_command = game::game_offset(0x102175D0);
+			tls_index_slot = game::game_offset(0x105805DC);
+			utils::hook::call(call_site, weapon_anim_event_stub);
+			utils::hook::set<int>(table + 4 * sizeof(int), rechamber_event);
+			utils::hook::set<int>(table + 7 * sizeof(int), ads_rechamber_event);
+		}
+
 		std::uintptr_t config_string_first_chunk{};
 		std::uintptr_t config_string_next_chunk{};
 
@@ -2634,6 +2717,7 @@ namespace patches
 					"Use COD4 distance-based melee launch speed", game::dvar_flags::replicated);
 				install_melee_launch_patch();
 				install_config_string_chunk_patch();
+				install_bolt_action_patch();
 				pm_allowProne = dvars::Dvar_RegisterInt("pm_allowProne",
 					"Prone permission: 0 disabled, 1 enabled with native clearance, 2 stock weapon rules.",
 					2, 0, 2, game::dvar_flags::replicated);
