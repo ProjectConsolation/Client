@@ -113,7 +113,9 @@ namespace bullet_penetration
 		{
 			if (at<int>(attacker, 228) != 1) return false;
 			const auto cg = *reinterpret_cast<const std::uintptr_t*>(game::game_offset(0x129FE8E4));
-			return at<std::uint32_t>(cg + 176 * at<int>(attacker, 384), 0x26AC4) & perk_bullet_penetration;
+			// mov ecx, [edx+eax+disp32]: read the offset back, since the client array can be moved
+			const auto perks = at<std::uint32_t>(game::game_offset(0x1029C5C7), 3);
+			return at<std::uint32_t>(cg + 176 * at<int>(attacker, 384), perks) & perk_bullet_penetration;
 		}
 
 		bool __cdecl server_enter(const std::uintptr_t frame, const std::uintptr_t attacker)
@@ -172,7 +174,6 @@ namespace bullet_penetration
 		struct patch_site
 		{
 			std::uintptr_t begin;
-			std::uintptr_t end;
 			std::array<unsigned char, 15> expected;
 			void (*stub)();
 		};
@@ -184,10 +185,10 @@ namespace bullet_penetration
 		void post_load() override
 		{
 			const patch_site sites[] = {
-				{0x101580B7, 0x101580F1, {0x8B, 0x83, 0x84, 0x01, 0x00, 0x00, 0x85, 0xC0, 0xF3, 0x0F, 0x11, 0x5C, 0x24, 0x28, 0x74}, server_entry_stub},
-				{0x101584FA, 0x1015856C, {0x8B, 0x83, 0x84, 0x01, 0x00, 0x00, 0x85, 0xC0, 0x74, 0x42, 0x8B, 0x90, 0xC0, 0x10, 0x00}, server_exit_stub},
-				{0x1029C59F, 0x1029C5F3, {0x83, 0xBD, 0xE4, 0x00, 0x00, 0x00, 0x01, 0xF3, 0x0F, 0x10, 0x05}, client_entry_stub},
-				{0x1029CA41, 0x1029CAC5, {0x83, 0xBD, 0xE4, 0x00, 0x00, 0x00, 0x01, 0x75, 0x55, 0x8B, 0x85, 0x80, 0x01, 0x00, 0x00}, client_exit_stub},
+				{0x101580B7, {0x8B, 0x83, 0x84, 0x01, 0x00, 0x00, 0x85, 0xC0, 0xF3, 0x0F, 0x11, 0x5C, 0x24, 0x28, 0x74}, server_entry_stub},
+				{0x101584FA, {0x8B, 0x83, 0x84, 0x01, 0x00, 0x00, 0x85, 0xC0, 0x74, 0x42, 0x8B, 0x90, 0xC0, 0x10, 0x00}, server_exit_stub},
+				{0x1029C59F, {0x83, 0xBD, 0xE4, 0x00, 0x00, 0x00, 0x01, 0xF3, 0x0F, 0x10, 0x05}, client_entry_stub},
+				{0x1029CA41, {0x83, 0xBD, 0xE4, 0x00, 0x00, 0x00, 0x01, 0x75, 0x55, 0x8B, 0x85, 0x80, 0x01, 0x00, 0x00}, client_exit_stub},
 			};
 
 			for (const auto& site : sites)
@@ -208,11 +209,11 @@ namespace bullet_penetration
 			client_exit_continue = game::game_offset(0x1029CAC5);
 			client_stop = game::game_offset(0x1029CC7C);
 
+			// Only the jump is written. The skipped instructions must stay as they are: components
+			// that relocate engine arrays look for their operands and fail when they are gone.
 			for (const auto& site : sites)
 			{
-				const auto place = game::game_offset(site.begin);
-				utils::hook::nop(place, site.end - site.begin);
-				utils::hook::jump(place, site.stub);
+				utils::hook::jump(game::game_offset(site.begin), site.stub);
 			}
 		}
 	};
