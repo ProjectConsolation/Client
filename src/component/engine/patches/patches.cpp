@@ -225,6 +225,10 @@ namespace patches
 		const char* const prone_material_names[] = {
 			"qos_stance_prone", "qos_stance_prone_mi6", "qos_stance_prone_org"
 		};
+		// Detailed set in csl_dlc01_wp, same baselines. Optional: without that zone the set above is used.
+		const char* const detailed_prone_material_names[] = {
+			"csl_stance_prone", "csl_stance_prone_mi6", "csl_stance_prone_org"
+		};
 
 		int register_stance_media_stub(const int local_client)
 		{
@@ -232,8 +236,10 @@ namespace patches
 			// Refresh on every native media registration; never retain map-owned handles.
 			for (std::size_t i = 0; i < std::size(prone_materials); ++i)
 			{
-				prone_materials[i] = game::DB_FindXAssetHeader_Internal(
-					game::ASSET_TYPE_MATERIAL, prone_material_names[i], 0).material;
+				// Do not request a missing asset: that would link a default material.
+				const bool detailed = !game::DB_IsXAssetDefault(game::ASSET_TYPE_MATERIAL, detailed_prone_material_names[i]);
+				prone_materials[i] = game::DB_FindXAssetHeader_Internal(game::ASSET_TYPE_MATERIAL,
+					detailed ? detailed_prone_material_names[i] : prone_material_names[i], 0).material;
 			}
 			return result;
 		}
@@ -513,11 +519,24 @@ namespace patches
 				mov edi, eax
 				lea eax, ads_rechamber_command
 			run:
+				// The server animates the body other players see. This clip bends a
+				// prone one upright, so leave it lying.
+				mov ecx, dword ptr[tls_index_slot]
+				mov ecx, [ecx]
+				mov edx, dword ptr fs:[2Ch]
+				mov ecx, [edx + ecx * 4]
+				mov ecx, [ecx + 58h]
+				cmp byte ptr[ecx + 272D8h], 0
+				je play
+				test byte ptr[edi + 0Ch], 1
+				jnz played
+			play:
 				push 1 // force
 				push 0 // isContinue
 				push 1 // setTimer
 				call dword ptr[execute_anim_command]
 				add esp, 0Ch
+			played:
 				mov edx, dword ptr[tls_index_slot]
 				mov edx, [edx]
 				mov ecx, dword ptr fs:[2Ch]
@@ -1049,8 +1068,17 @@ namespace patches
 			}
 		}
 
+		// Prone puts the camera 11 units above the floor, but the first-person body
+		// keeps its upright weapon pose, so the view ends up between its legs.
+		// Lower the body by the same amount: arms and weapon stay in front of the
+		// camera and the legs are under the floor.
+		float prone_body_drop = 0.0f;   // units the local body is below its real origin
+		float body_camera_height = 60.0f; // camera bone above the body origin, last frame
+		bool leaving_prone = false;     // prone, or still rising from it
+
 		char player_bone_camera_stub(const int local_client_num)
 		{
+			prone_body_drop = 0.0f;
 			const auto* third_person = *reinterpret_cast<game::dvar_s**>(game::game_offset(0x113F25F8));
 			if (third_person && third_person->current.integer == 2)
 				return 0; // Classic trailing view must not be overwritten by tag_player.
@@ -1088,7 +1116,28 @@ namespace patches
 					camera_angles_to_axis(view_angles, view_axis);
 				}
 			}
+			const auto target = *reinterpret_cast<const int*>(ps + 296);
+			const auto height = *reinterpret_cast<const float*>(ps + 300);
+			if ((flags & 1) != 0) leaving_prone = true;
+			else if (!(height < static_cast<float>(target))) leaving_prone = false;
+			// Include the rise from prone, but never replace a crouched/standing
+			// camera, turret, death/noclip or cover camera.
+			const bool prone_camera = body_camera && body_camera->current.enabled && leaving_prone
+				&& pm_type != 4 && pm_type != 5 && pm_type < 11 && (eflags & 0x200) == 0
+				&& (cover & 1) == 0 && height >= 0.0f && height <= 60.0f;
+			const auto prone_z = *reinterpret_cast<const float*>(ps + 40) + height;
+			// 102A3570 copies this origin to the body before it reads the camera bone.
+			auto* const camera_z = reinterpret_cast<float*>(game::game_offset(0x12A502F0));
+			const auto origin_z = *camera_z;
+			if (prone_camera)
+			{
+				prone_body_drop = std::clamp(origin_z + body_camera_height - prone_z, 0.0f, 60.0f);
+				*camera_z = origin_z - prone_body_drop;
+			}
+			const auto body_z = *camera_z;
 			const auto result = player_bone_camera_hook.invoke<char>(local_client_num);
+			const auto bone_height = *camera_z - body_z;
+			if (bone_height >= 5.0f && bone_height <= 80.0f) body_camera_height = bone_height;
 			if (airborne && valid_aim && (!std::all_of(view_angles, view_angles + 3, finite)
 				|| !std::all_of(view_axis, view_axis + 9, finite)))
 			{
@@ -1108,22 +1157,90 @@ namespace patches
 			// bone when cg_viewPersBond is enabled (113F25E4). That animation
 			// path need not match restored prone. KisakCOD OffsetFirstPersonView
 			// uses origin.z + the native smoothed viewHeightCurrent instead.
-			if (!body_camera || !body_camera->current.enabled)
-				return result;
-
-			const auto target = *reinterpret_cast<const int*>(ps + 296);
-			const auto height = *reinterpret_cast<const float*>(ps + 300);
-			// Include the rising prone->crouch transition, but never replace a
-			// crouched/standing camera, turret, death/noclip or cover camera.
-			const bool prone_transition = (flags & 1) != 0 || (target == 40 && height < 40.0f);
-			if (pm_type == 4 || pm_type == 5 || pm_type >= 11 || (eflags & 0x200) != 0
-				|| (cover & 1) != 0 || !prone_transition || !(height >= 0.0f && height <= 60.0f))
-				return result;
-			const auto z = *reinterpret_cast<const float*>(ps + 40) + height;
-			*reinterpret_cast<float*>(game::game_offset(0x12A502F0)) = z;
+			if (!prone_camera) return result;
+			*camera_z = prone_z;
 			// The native helper records the pre-bob camera origin here too.
-			*reinterpret_cast<float*>(game::game_offset(0x12A4CDF8)) = z;
+			*reinterpret_cast<float*>(game::game_offset(0x12A4CDF8)) = prone_z;
 			return result;
+		}
+
+		std::uintptr_t local_body_pose{};
+		std::uintptr_t terrain_ik_disabled{};
+
+		__declspec(naked) void body_light_height_stub()
+		{
+			// CG_Player (102B3170), EDI = entity: the body is lit from a point above
+			// its origin. Use the real origin, not the one lowered under the floor.
+			// The caller still needs the flags of its stance test.
+			__asm
+			{
+				pushfd
+				movss xmm0, dword ptr[edi + 10h]
+				cmp edi, dword ptr[local_body_pose]
+				jne done
+				addss xmm0, dword ptr[prone_body_drop]
+			done:
+				popfd
+				ret
+			}
+		}
+
+		// Terrain IK pulls the feet of a standing player onto the ground. On a prone
+		// body it would lift the legs back up. ik = IK state: +8 entity, +16 DObj.
+		int __cdecl is_prone_body(const unsigned char* ik)
+		{
+			const auto entity = *reinterpret_cast<const int*>(ik + 8);
+			if (entity < 0 || entity >= 12) return 0;
+			const auto* const dobj = *reinterpret_cast<const unsigned char* const*>(ik + 16);
+			if ((dobj[182] & 1) != 0 || *reinterpret_cast<const std::int16_t*>(dobj + 180) < 0)
+			{
+				// Server body: gentity -> playerState.
+				const auto* const client = *reinterpret_cast<const unsigned char* const*>(
+					game::game_offset(0x11961F80) + 656 * entity + 388);
+				return client && (client[12] & 1) != 0;
+			}
+			if (entity == *reinterpret_cast<const int*>(game::game_offset(0x129FE8C0)))
+				return leaving_prone;
+			return (*reinterpret_cast<const unsigned char*>(game::game_offset(0x113FFEC0) + 560 * entity + 232) & 8) != 0;
+		}
+
+		__declspec(naked) void terrain_ik_stub()
+		{
+			// 10330200: EAX = IK state, AL = 1 leaves the feet as animated.
+			__asm
+			{
+				push ecx
+				push edx
+				push eax
+				call is_prone_body
+				test eax, eax
+				pop eax
+				pop edx
+				pop ecx
+				jnz prone
+				jmp dword ptr[terrain_ik_disabled]
+			prone:
+				mov al, 1
+				ret
+			}
+		}
+
+		void install_prone_body_patch()
+		{
+			const auto light_site = game::game_offset(0x102B3404);
+			constexpr unsigned char light_bytes[] = {0xF3, 0x0F, 0x10, 0x47, 0x10, 0x0F, 0x5A, 0xC0};
+			const auto ik_site = game::game_offset(0x1043C9DB);
+			constexpr unsigned char ik_bytes[] = {0xE8, 0x20, 0x38, 0xEF, 0xFF, 0x84, 0xC0};
+			if (std::memcmp(reinterpret_cast<const void*>(light_site), light_bytes, sizeof(light_bytes)) != 0
+				|| std::memcmp(reinterpret_cast<const void*>(ik_site), ik_bytes, sizeof(ik_bytes)) != 0)
+			{
+				console::warn("[movement] prone body patch skipped: unexpected engine instructions\n");
+				return;
+			}
+			local_body_pose = game::game_offset(0x12A50020);
+			terrain_ik_disabled = game::game_offset(0x10330200);
+			utils::hook::call(light_site, body_light_height_stub);
+			utils::hook::call(ik_site, terrain_ik_stub);
 		}
 
 		// QoS already retains the IW3-style range/angle and traced trailing
@@ -1291,7 +1408,10 @@ namespace patches
 			const auto camera_flags = static_cast<std::uint32_t>(game::game_offset(0x12A4CE0C));
 			std::memcpy(expected_camera_bytes.data() + 3, &camera_flags, sizeof(camera_flags));
 			if (std::memcmp(reinterpret_cast<const void*>(bone_camera_site), expected_camera_bytes.data(), expected_camera_bytes.size()) == 0)
+			{
 				player_bone_camera_hook.create(bone_camera_site, player_bone_camera_stub);
+				install_prone_body_patch();
+			}
 			else console::warn("[movement] prone camera patch skipped: unexpected engine instructions\n");
 			const auto final_axis_site = game::game_offset(0x102A41E0);
 			final_camera_axis_address = game::game_offset(0x10421490);
