@@ -903,11 +903,19 @@ namespace game
 		int function_count;
 		function_frame_t* function_frame;
 		VariableValue* top;
-		unsigned int inparamcount;
-		unsigned int outparamcount;
+		bool debugCode;
+		bool abort_on_error;
+		bool terminal_error;
+		unsigned int inparamcount;  // +0x18 pushed by Scr_Add*
+		unsigned int outparamcount; // +0x1C read by Scr_GetNumParam
 		function_frame_t function_frame_start[32];
 		VariableValue stack[2048];
 	};
+	static_assert(offsetof(scrVmPub_t, inparamcount) == 0x18);
+	static_assert(offsetof(scrVmPub_t, outparamcount) == 0x1C);
+	static_assert(offsetof(scrVmPub_t, function_frame_start) == 0x20);
+	static_assert(offsetof(scrVmPub_t, stack) == 0x320);
+	static_assert(sizeof(scrVmPub_t) == 0x4320);
 
 	enum VariableType
 	{
@@ -1123,7 +1131,7 @@ namespace game
 
 	// ── usercmd_t ─────────────────────────────────────────────────────────────
 	// 44 bytes. Built per-frame in SV_BotThink (0x102FA590) and SV_ClientThink,
-	// stored at client_t+0x20E9C, applied by SV_ClientThinkReal (0x102F0BD0).
+	// stored at client_t+0x20E5C, applied by SV_ClientThinkReal (0x102F0BD0).
 	//
 	// IW angle units: signed int where 0x8000 (32768) = 360 degrees.
 	// Conversion:  units = radians * (32768.f / M_PI)  =  radians * 10430.378f
@@ -1172,47 +1180,48 @@ namespace game
 	// are declared. Unknown gaps are represented as byte arrays.
 	// The struct is pointed to by entity_t::ps (entity+0x184).
 
+	// Offsets come from the engine's own player-state netfield table (0x104C1780).
 	struct playerState_t
 	{
-		int             commandTime;        // +0x0000 [CONFIRMED] last processed usercmd serverTime
-		int             pm_type;            // +0x0004 [CONFIRMED] movement type
-		int             bobCycle;           // +0x0008 [INFERRED]
-		int             pm_flags;           // +0x000C [CONFIRMED] bit 0x4000 = jumped, bit 0x800 = prone
-		int             pm_time;            // +0x0010 [INFERRED]
-		std::uint8_t    _pad_0014[0x0C];
-		float           origin[3];          // +0x0020 [CONFIRMED] world position
-		float           velocity[3];        // +0x002C [CONFIRMED] world velocity
-		std::uint8_t    _pad_0038[0x24];
-		int             gravity;            // +0x005C [CONFIRMED] used in jump velocity calc
-		//  (Jump_Start: calculatedGravity = gravity * jumpHeight * 2)
-		std::uint8_t    _pad_0060[0x14];
-		float           deltaAngles[3];     // +0x74 QoS player-state netfields: delta_angles[0..2]
-		std::uint8_t    _pad_0080[0x40];
-		int             groundEntityNum;    // +0x00C0 [OBSERVED] 1023=ENTITYNUM_NONE (in air)
-		std::uint8_t    _pad_00C4[0x58];
-		float           aimAngles[3];       // +0x11C QoS player-state netfields: viewangles[0..2]
-		std::uint8_t    _pad_0128[0x44];
-		int             health;             // +0x16C stats health, verified by QoS 0x10446960
+		int             commandTime;        // +0x0000
+		int             pm_type;            // +0x0004
+		int             bobCycle;           // +0x0008
+		int             pm_flags;           // +0x000C bit 0x4000 = jumped
+		int             weapFlags;          // +0x0010
+		int             otherFlags;         // +0x0014
+		int             pm_time;            // +0x0018
+		int             loopSound;          // +0x001C
+		float           origin[3];          // +0x0020
+		float           velocity[3];        // +0x002C
+		std::uint8_t    _pad_0038[0x30];
+		int             gravity;            // +0x0068
+		float           leanf;              // +0x006C
+		int             speed;              // +0x0070
+		float           deltaAngles[3];     // +0x0074
+		int             groundEntityNum;    // +0x0080 1023 = ENTITYNUM_NONE (in air)
+		std::uint8_t    _pad_0084[0x98];
+		float           aimAngles[3];       // +0x011C netfield name: viewangles
+		int             viewHeightTarget;   // +0x0128
+		float           viewHeightCurrent;  // +0x012C
+		std::uint8_t    _pad_0130[0x3C];
+		int             health;             // +0x016C stats[0], verified by QoS 0x10446960
 		std::uint8_t    _pad_0170[0x08];
-		int             statsMaxHealth;     // +0x178, mirrored from pers maxHealth by 0x10446960
+		int             statsMaxHealth;     // +0x0178 stats[3], mirrored from session maxHealth by 0x10446960
 		std::uint8_t    _pad_017C[0x04];
-		int             spawnCount;         // +0x180 saved/incremented by QoS ClientSpawn 0x10414D30
+		int             spawnCount;         // +0x0180 stats[5], saved/incremented by QoS ClientSpawn 0x10414D30
 		std::uint8_t    _pad_0184[0xF24];
-		int             loadoutClass;       // +0x10A8 QoS ClientThink compares usercmd +0x1F
+		int             loadoutClass;       // +0x10A8 netfield name: curPlayerType
 		std::uint8_t    _pad_10AC[0x2218];
-		int             maxHealth;          // +0x32C4 [CONFIRMED] maximum health cap
-		std::uint8_t    _pad_32C8[0x7C];
-		int             viewHeightTarget;   // +0x3344 [OBSERVED] related to stance transitions
-		std::uint8_t    _pad_3348[0x6C];
-		// viewangles save/restore block (used in ClientThink_real):
-		float           viewangles[3];      // +0x33B4 [OBSERVED] current view angles (partial)
-		std::uint8_t    _pad_33C0[0x84];
-		int             serverTime_copy;    // +0x33AC [OBSERVED] copy of sv.time on ClientEnterWorld
-		// ... struct continues but remaining fields not yet reversed
+		// The player state proper ends at 0x321C; the rest is gclient_s (0x34C0 in total).
+		int             maxHealth;          // +0x32C4 session maxHealth
 	};
 	static_assert(offsetof(playerState_t, origin) == 0x20, "playerState_t origin offset mismatch");
 	static_assert(offsetof(playerState_t, velocity) == 0x2C, "playerState_t velocity offset mismatch");
+	static_assert(offsetof(playerState_t, pm_time) == 0x18);
+	static_assert(offsetof(playerState_t, gravity) == 0x68);
 	static_assert(offsetof(playerState_t, deltaAngles) == 0x74);
+	static_assert(offsetof(playerState_t, groundEntityNum) == 0x80);
+	static_assert(offsetof(playerState_t, viewHeightTarget) == 0x128);
 	static_assert(offsetof(playerState_t, aimAngles) == 0x11C);
 	static_assert(offsetof(playerState_t, health) == 0x16C);
 	static_assert(offsetof(playerState_t, statsMaxHealth) == 0x178);
@@ -1241,9 +1250,9 @@ namespace game
 	//
 	// Deep confirmed offsets (accessed as byte offsets in code, not struct members
 	// because the gaps are enormous and not yet reversed):
-	//   +0x20E9C  last_usercmd  (usercmd_t, 44 bytes) stored by SV_ClientThinkReal
+	//   +0x20E5C  last_usercmd  (usercmd_t, 44 bytes) stored by SV_ClientThinkReal
 	//   +0x2128C  entity_ptr    (entity_t*) set by SV_ClientEnterWorld, null until then
-	//   +0x213A4  last_svtime   (int)       copy of sv.time on ClientEnterWorld
+	//   +0x21364  nextSnapshotTime (int)    copy of sv.time on ClientEnterWorld
 
 	struct client_t
 	{
