@@ -9,6 +9,25 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class OfflineTransport(unittest.TestCase):
+    def test_session_search_does_not_advertise_own_party(self):
+        source = (ROOT / 'src_xlive/xlive_shim.cpp').read_text(encoding='utf-8')
+        search = source[source.index('DWORD WINAPI xlive_XSessionSearchEx'):source.index('DWORD WINAPI xlive_XSessionModify')]
+        self.assertNotIn('local_sessions', search)
+        self.assertIn('sizeof(xsession_search_result_header)', search)
+        self.assertIn('results->result_count = 0;', search)
+        self.assertIn('results->results = nullptr;', search)
+        self.assertIn('finish_operation(overlapped, insufficient_buffer)', search)
+    def test_normal_nightly_launch_autodetects_shim(self):
+        startup = (ROOT / 'src/main.cpp').read_text()
+        self.assertIn('|| xlive::is_local_shim_loaded()', startup)
+        launch = (ROOT / 'required_files/Launch Consolation.bat').read_text()
+        command = next(line for line in launch.splitlines() if line.startswith('start '))
+        self.assertNotIn('-offline', command)
+        self.assertNotIn('-offline_test', command)
+        package = (ROOT / 'tools/package-nightly.ps1').read_text()
+        self.assertIn("Copy-Item -LiteralPath (Join-Path $ReleaseDirectory 'xlive.dll') -Destination $staging", package)
+        self.assertIn("if ('optional/offline/xlive.dll' -in $names)", package)
+
     def test_abi_and_opt_in_contract(self):
         source = (ROOT / 'src_xlive/xlive_shim.cpp').read_text()
         self.assertNotIn('if (!offline_test_requested()) return recvfrom', source)
@@ -26,7 +45,9 @@ class OfflineTransport(unittest.TestCase):
         self.assertIn('lower.starts_with("offline_test_port=")', command)
         connect = (ROOT / 'src/component/engine/console/direct_connect.cpp').read_text()
         self.assertIn('address.data()) + 8, &source.sin_port', connect)
-        self.assertIn('std::string(2,', connect)
+        self.assertIn('frame_query_oob(', connect)
+        self.assertIn('query_oob_payload(payload, packet)', connect)
+        self.assertNotIn('payload[0] || payload[1]', connect)
         self.assertIn('offline_transport::decode', connect)
         self.assertIn('dedicated->latched.integer = 1', connect)
         self.assertIn('0x102F7084', connect)

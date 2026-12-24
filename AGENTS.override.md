@@ -89,6 +89,8 @@ When a relevant mandatory reference cannot be checked, state that verification i
 
 ## Engineering Rules
 
+- When fixing shared Xbox-zone conversion behavior, audit every affected DLC zone, add regression coverage, and regenerate/install all affected test zones rather than repairing only the map that first crashed. Preserve rollback copies and verify installed hashes. Model geometry/material conversion is the next DLC priority after lighting stability.
+
 - Prefer native source implementations and QoS' own functions, state, and serialization.
 - Preserve exact x86 layouts, calling conventions, fixed addresses, and ownership rules.
 - Preserve `xlive.def` ordinals and `NONAME` declarations; they are ABI-critical.
@@ -104,11 +106,14 @@ When a relevant mandatory reference cannot be checked, state that verification i
 
 ## Workspace Constraints
 
+- Keep chats, handoff notes, proposed commit messages, and private session reports out of public documentation. Store private notes only under the ignored `tools/.work/private-notes/` directory. `docs/zone-journal/README.md` and its illustrations are the curated public devlog, not a destination for raw session notes. Provide suggested commit titles/descriptions in chat or private notes, never in the public devlog.
+
 - Work only on source-code-related project material unless the user explicitly expands the scope.
 - Do not modify editor settings, GitHub configuration, CI configuration, or unrelated external tooling.
 - Do not overwrite or revert unrelated controller and gamepad work.
 - Never build the project for the user.
-- Never commit changes.
+- Never commit source changes. Wiki-only updates may always be committed and pushed to the separate `wiki` repository, as authorized by the user. Inspect its status and pending commits first, keep source changes separate, and exclude chats, private research, and proposed commit messages from public wiki updates.
+- Always include a suggested Git commit title and description when delivering source changes, including single-area fixes. Providing the message does not authorize committing source changes.
 - When a game process is paused under Visual Studio and debugging is complete,
   close that game process when necessary to release files before installing an
   updated test zone. Do not launch the game for the user afterward.

@@ -5,6 +5,18 @@
 
 int main()
 {
+    std::array<float, 3> bob{0.0f, -4.0f, 8.0f};
+    const auto stock_bob = bob;
+    assert(!camera_validation::scale_movement_bob(bob, 1.0f) && bob == stock_bob);
+    assert(camera_validation::scale_movement_bob(bob, 0.5f));
+    assert((bob == std::array<float, 3>{0.0f, -2.0f, 4.0f}));
+    assert(camera_validation::scale_movement_bob(bob, 0.0f));
+    assert((bob == std::array<float, 3>{0.0f, 0.0f, 0.0f}));
+    bob = stock_bob;
+    assert(!camera_validation::scale_movement_bob(bob, -1.0f) && bob == stock_bob);
+    assert(!camera_validation::scale_movement_bob(bob, std::numeric_limits<float>::quiet_NaN()) && bob == stock_bob);
+    bob[1] = std::numeric_limits<float>::infinity();
+    assert(!camera_validation::scale_movement_bob(bob, 0.0f) && std::isinf(bob[1]));
     const std::array<float, 3> predicted{75.58044f, 153.41858f, 0.0f};
     auto camera = predicted;
     assert(!camera_validation::restore_angles(camera, predicted));

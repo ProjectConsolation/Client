@@ -458,3 +458,104 @@ relying on timestamps. All 117 converter tests pass after correcting the stale
 world-layout fixture and adding coverage for the provenance record. A fresh
 in-game test is still needed; this pass restores a current baseline rather
 than completing layered materials, lighting or the remaining model fallbacks.
+
+## October 6, 2026: Canals Finally Looks Like Canals
+
+One important clarification: the Canals fastfile I've used throughout the
+project up to this milestone is the prototype alpha version, not the released
+DLC map. It has been my conversion testbed; the flythrough below shows that
+prototype running on PC.
+
+Going forward, I'm using the actual released Xbox DLC files to build Camille
+Pack for PC. My goal is to bring Quantum of Solace's first DLC pack to PC as a
+proper installable release, not just redistribute the prototype test. Release
+conversion and gameplay validation are still underway, so this isn't a DLC
+completion announcement.
+
+When the DLC is finished, I'll add a start-to-completion timeline using the
+first relevant conversion commit and the verified completion commit from Git
+history. That will measure elapsed calendar time, not hours spent actively
+working. I'll include both commit IDs and dates so the calculation is traceable.
+
+The latest Canals test looks amazing compared with where I started. After so
+many blank-world tests and broken materials, I can now fly through a recognizable,
+textured map. Buildings, paving, railings, windows and the sky are visible
+together. This is a huge milestone for getting the Xbox DLC running on PC.
+
+![Canals rendering in the latest in-game test, with remaining pink artifacts](images/2026-10-06-canals-milestone.png)
+
+I recorded a Canals flythrough to show the progress across the map,
+rather than just one good-looking angle.
+
+https://github.com/user-attachments/assets/9d79a247-ac63-492f-bca2-f3e932ca61f5
+
+There are still pink lighting-looking patches in places, including the paving
+and parts of the buildings in this screenshot. I haven't confirmed their cause
+yet, so I'm keeping them on the remaining rendering list rather than calling
+them a solved lightmap or material issue. The minimap is also still black in
+this test.
+
+Visually, this feels much closer to the map I wanted to see. It isn't a claim
+that every asset is converted or that Xbox zone loading is finished: the remaining
+lighting artifacts, asset fallbacks and conversion omissions still need checking,
+along with stability across gameplay, unloading and other maps. But I finally
+have a flythrough worth showing, and a much better baseline for the last visual
+problems.
+
+## October 16, 2026: Matchmaking, Maintenance, and Three Map-Porting Tracks
+
+Over the past few days, I've been working on Steam matchmaking. It has taken a
+lot longer than I expected, and there's been much more work behind it than I
+first realized. It's been a real learning curve, alongside the usual upkeep
+and improvements to the client, menus, settings, and test workflow.
+
+The big project now is map porting, and my focus is a little all over the
+place. I'm moving between three related but distinct efforts:
+
+- **IW3 → QoS:** building a path that could eventually make it possible to
+  create original 007-style maps or port Call of Duty 4 maps more generally.
+- **QoS DLC (Xbox) → QoS PC:** bringing the console DLC maps over to the PC
+  version of Quantum of Solace.
+- **007 Legends → QoS:** figuring out how to convert maps and assets from
+  Legends into a different game's engine and formats.
+
+These are all works in progress, not finished pipelines or announced releases.
+The screenshots show the current state—including the bits that still need
+fixing—rather than a promise that the maps are ready to play. There is no
+release date planned.
+
+The IW3-to-QoS work is also reaching multiplayer tests. This October 11
+recording shows the Shipment test map with peer-to-peer connections working
+without GFWL. It demonstrates the current connection path; it does not mean the
+map port or the broader IW3 conversion work is finished.
+
+[Watch the IW3 Shipment peer-to-peer test footage (MP4)](videos/2026-10-11-iw3-shipment-p2p-no-gfwl.mp4)
+
+![IW3 Shipment running in QoS with the material and texture diagnostic overlay visible](images/2026-10-16-iw3-shipment-wip.png)
+
+![Current 007 Legends Ice Hotel conversion test, with missing rendered geometry still under investigation](images/2026-10-16-icehotel-wip.png)
+
+## October 18, 2026: A Big Step Forward for the DLC Maps
+
+Yesterday, Mo ([michaeloliverx on GitHub](https://github.com/michaeloliverx))
+sent me these screenshots from his work expanding OpenAssetTools (OAT) support.
+He has managed a nearly full conversion of the QoS DLC maps, which is a huge
+step forward.
+
+For now, I'm putting my own DLC conversion work on hold. There's no need for
+me to reinvent the wheel, and Mo is happy to supply what I need to continue.
+The really great part is that I can learn a lot from his code: seeing how he
+handles these formats will help me understand the things I've been working
+through myself.
+
+These screenshots are from Mo's conversion work, not my own converter:
+
+![DLC conversion progress shared by Mo: industrial interior](images/2026-10-18-mo-oat-dlc-01.png)
+
+![DLC conversion progress shared by Mo: Canals](images/2026-10-18-mo-oat-dlc-02.png)
+
+![DLC conversion progress shared by Mo: warehouse yard](images/2026-10-18-mo-oat-dlc-03.png)
+
+My focus now remains on IW3 → QoS and 007 Legends → QoS, while using what I
+learn from Mo's OAT work to improve my understanding and those conversion
+pipelines. This is still work in progress, with no release date planned.

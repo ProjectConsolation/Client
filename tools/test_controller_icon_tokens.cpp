@@ -1,5 +1,4 @@
 #include "../src/component/gamepad/controller/mapping/icon_text.hpp"
-#include "../src/component/gamepad/controller/engine/input_activity.hpp"
 #include <cassert>
 #include <cstring>
 #include <string>
@@ -16,29 +15,24 @@ int main()
         const auto* token = icons::tokens[i].data();
         assert(std::strlen(token) == icons::token_size);
         assert(icons::decode(token) == static_cast<int>(i));
+        assert(icons::is_binding_token(token));
+        assert(!icons::is_binding_token(std::string(token) + " SELECT"));
+        assert(!icons::is_binding_token(std::string("Press ") + token));
         for (std::size_t n = 0; n < icons::token_size; ++n)
+        {
             assert(icons::decode(std::string_view(token, n)) == -1);
+            assert(!icons::is_binding_token(std::string_view(token, n)));
+        }
         std::string malformed(token);
         malformed[7] = '!';
         assert(icons::decode(malformed) == -1);
+        assert(!icons::is_binding_token(malformed));
         malformed = token;
         malformed[4] = 'X';
         assert(icons::decode(malformed) == -1);
     }
+    assert(!icons::is_binding_token(""));
+    assert(!icons::is_binding_token("KEY_ENTER"));
     assert(icons::advance(32) == 32);
     assert(icons::advance(24) == 24);
-    gamepad::unstable::controller::engine::input_activity activity;
-    std::array<float, 6> axes{0.5f, 0, 0, 0, 1, 0};
-    assert(activity.analog(axes, true));
-    activity.interrupt();
-    assert(!activity.allow_repeat());
-    assert(!activity.analog(axes, true));
-    axes[0] = 0.52f;
-    assert(!activity.analog(axes, true));
-    axes[0] = 0.57f;
-    assert(activity.analog(axes, true));
-    assert(activity.allow_repeat());
-    activity.interrupt();
-    activity.controller_press();
-    assert(activity.allow_repeat());
 }

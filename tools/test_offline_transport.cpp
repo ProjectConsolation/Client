@@ -1,5 +1,6 @@
 #include "../src_xlive/offline_transport.hpp"
 #include "../src/component/engine/console/ip_endpoint.hpp"
+#include "../src/component/engine/console/query_packet.hpp"
 #include <cassert>
 #include <cstdio>
 
@@ -14,6 +15,23 @@ int main()
     for (auto bad : {"127.0.0.1:", ":1000", "127.0.0.1:0", "127.0.0.1:65536", "127.0.0.1:-1", "127.0.0.1:1000:1", "127.0.0.1:1junk"})
         assert(!direct_connect::parse_endpoint(bad, "", ip, port));
     assert(!direct_connect::parse_endpoint("127.0.0.1:1000", "1002", ip, port));
+    // IDA-verified native layout: nonzero little-endian WORD followed by OOB.
+    // The old parser discarded every such infoResponse as nonzero-header data.
+    const auto info = std::string(4, '\xff') + "infoResponse\n\\challenge\\test\\protocol\\47";
+    const auto framed = direct_connect::frame_query_oob(info);
+    std::string_view oob;
+    const auto framed_bytes = std::span(reinterpret_cast<const std::uint8_t*>(framed.data()), framed.size());
+    assert(direct_connect::query_oob_payload(framed_bytes, oob) && oob == info);
+    assert(framed_bytes[0] == info.size() && framed_bytes[1] == 0);
+    for (std::size_t length = 0; length < framed_bytes.size(); ++length)
+        assert(!direct_connect::query_oob_payload(framed_bytes.first(length), oob));
+    auto corrupt = framed; corrupt[0] = 0;
+    assert(!direct_connect::query_oob_payload({reinterpret_cast<const std::uint8_t*>(corrupt.data()), corrupt.size()}, oob));
+    const auto large = direct_connect::frame_query_oob(std::string(700, 'x'));
+    assert(static_cast<unsigned char>(large[0]) == (700 & 255) && large[1] == 2);
+    assert(direct_connect::query_oob_payload({reinterpret_cast<const std::uint8_t*>(large.data()), large.size()}, oob) && oob.size() == 700);
+    assert(direct_connect::frame_query_oob({}).empty());
+    assert(direct_connect::frame_query_oob(std::string(65536, 'x')).empty());
     address first{}, second{};
     first[16] = 1; second[16] = 2;
     session_id session{}; session[0] = 7;

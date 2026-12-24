@@ -31,7 +31,12 @@ FOOTER = '''   function refreshControllerPrompts()
          {
             var image = flash.display.BitmapData.loadBitmap("csl_controller_" + family + "_" + names[i]);
             if(image == undefined) { continue; }
-            field.setImageSubstitutions([{subString:marker,image:image,width:20,height:20}]);
+            // Scaleform's baseline is in SOURCE pixels, not displayed pixels.
+            // Fit the icon to this footer's text and leave room for descenders.
+            // All exported button bitmaps are 32x32. Do not depend on
+            // BitmapData.height or a timeline-dependent TextFormat value.
+            field._height = Math.max(field._height,24);
+            field.setImageSubstitutions([{subString:marker,image:image,width:16,height:16,baseLineY:26}]);
             field.text = marker;
          }
          else { field.text = label; }

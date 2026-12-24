@@ -25,6 +25,8 @@ class ControllerFrontend(unittest.TestCase):
         self.assertIn('setImageSubstitutions', result)
         self.assertIn('"ENTER" : "ESCAPE"', result)
         self.assertIn('gpad_in_use', result)
+        self.assertIn('width:16,height:16,baseLineY:26', result)
+        self.assertNotIn('getTextFormat().size', result)
         with self.assertRaises(ValueError): patch_footer(result)
 
     def test_glyphs_exported_before_first_frame(self):

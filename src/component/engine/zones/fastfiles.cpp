@@ -5,10 +5,12 @@
 
 #include "component/utils/scheduler.hpp"
 #include "component/engine/scripting/gametypes.hpp"
+#include "component/engine/renderer/legends/legends_postfx_map.hpp"
 #include "fastfiles.hpp"
 #include "xenon.hpp"
 #include "dlc_zone_policy.hpp"
 #include "map_audio_policy.hpp"
+#include "model_light_zone_policy.hpp"
 #include "portal_links.hpp"
 #include "component/engine/console/command.hpp"
 
@@ -920,6 +922,9 @@ namespace fastfiles
 
 		int db_load_xassets_stub(game::XZoneInfo* zones, int count, const int sync)
 		{
+			// A queued load/override is not a completed new world. Revoke borrowed
+			// bloom headers before native sync/unload or any helper preload below.
+			legends_postfx::invalidate_map_bloom();
 			bool multiplayer_map_requested = false;
 			bool donor_map_requested = false;
 			for (int i = 0; zones && i < count; ++i)
@@ -937,8 +942,27 @@ namespace fastfiles
 			// QoS PC 1.1, 0x103E1CF0. Remove this adapter when native Xenon schemas exist.
 			std::vector<std::string> audio_names;
 			std::vector<game::XZoneInfo> audio_batch;
+			std::vector<game::XZoneInfo> model_light_batch;
 			try
 			{
+				if (zones && count > 0)
+				{
+					model_light_batch = model_light::bundled_batch<game::XZoneInfo>(
+						std::span<const game::XZoneInfo>(zones, static_cast<std::size_t>(count)),
+						[](const std::string_view name) { return find_zone_file(std::string(name) + ".ff").has_value(); });
+					const bool bundled_lighting = !model_light_batch.empty();
+					if (!bundled_lighting)
+						model_light_batch = model_light::paired_batch<game::XZoneInfo>(
+							std::span<const game::XZoneInfo>(zones, static_cast<std::size_t>(count)),
+							[](const std::string_view name) { return find_zone_file(std::string(name) + ".ff").has_value(); });
+					if (!model_light_batch.empty())
+					{
+						zones = model_light_batch.data();
+						count = static_cast<int>(model_light_batch.size());
+						game::Com_Printf(16, "^3[Legends] %s positional-lighting probe; runtime fidelity remains unverified\n",
+							bundled_lighting ? "Bundled" : "Paired");
+					}
+				}
 				// QoS DB_LoadXAssets frees all requested ownership classes BEFORE
 				// queuing names. Insert audio in the SAME batch ahead of its map;
 				// a separate map-owned preload would be freed by the map request.
@@ -1344,6 +1368,9 @@ namespace fastfiles
 
 		game::XAssetEntry* db_link_xasset_entry_stub(game::XAssetEntry* entry, const int allow_override)
 		{
+			// Native linking can overwrite canonical headers in place. This
+			// notification takes no DB/graphics locks and performs no lookups.
+			legends_postfx::invalidate_map_bloom();
 			normalize_rawfile_name(entry);
 
 			const auto* const incoming_name = get_asset_name(entry);

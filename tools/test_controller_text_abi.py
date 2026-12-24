@@ -27,6 +27,24 @@ def width_stub():
 
 
 class TextABI(unittest.TestCase):
+    def test_reload_warning_uses_live_binding_not_placeholder(self):
+        source = SOURCE.read_text(encoding="utf-8")
+        start = source.index('const char* __cdecl reload_warning_text(')
+        end = source.index('\n    void prepare_icons()', start)
+        body = source[start:end]
+        self.assertIn('std::strcmp(text, "PLATFORM_RELOAD")', body)
+        self.assertIn('return localize(text, context, error_type)', body)
+        self.assertIn('0x10318CA0', body)
+        self.assertIn('const char* command = "+reload"', body)
+        self.assertIn('mov found, eax', body)
+        self.assertIn('if (!found)', body)
+        self.assertIn('command = "+usereload"', body)
+        self.assertIn('text_icon::is_binding_token(binding) ? binding', body)
+        self.assertIn('prompt += "^7 Reload"', body)
+        self.assertIn('text_icon::is_binding_token(binding) ? "^7" : "^2"', body)
+        self.assertIn('cmp word ptr [eax], 325Eh', source)
+        self.assertIn('0x102870DA), reload_warning_text', source)
+
     def test_installed_adapter_and_localization(self):
         source = SOURCE.read_text(encoding="utf-8")
         self.assertIn("0x1037CFA0), text_width_stub)", source)

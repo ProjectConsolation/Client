@@ -1,34 +1,192 @@
 PROJECT: CONSOLATION - STEAM / PLAYLIST PLAYTEST
 
-This is a development playtest, not completed Internet matchmaking.
-Steam currently displays Spacewar (App ID 480). Steam lobby membership does
-not connect players to a QoS match. Find Match still uses native session search.
+SECURITY-HARDENED BUILD: TEST IN THIS ORDER
+Do not mix old/new DLLs or claim this is RCE-certified. Only the listed attack
+paths have been hardened; independent native-parser fuzzing is still required.
+
+A. PREPARE BOTH PCs
+1. Rebuild Win32 d3d9 AND xlive yourself. Close both game processes completely.
+2. Install the same new d3d9.dll beside JB_LiveEngine_s.exe on each PC. Copy the
+   matching newly built Release xlive.dll to that same game root as xlive.dll.
+   Also deploy the current required_files assets/patch_consolation.ff and x86
+   steam_api.dll. Do not copy either PC's storage or identity files to the other.
+3. In PowerShell, cd to each game root and compare these outputs between PCs:
+     Get-FileHash -Algorithm SHA256 d3d9.dll,xlive.dll,steam_api.dll
+     Get-FileHash -Algorithm SHA256 consolation/zone/patch_consolation.ff
+   Every corresponding hash must match. Use two DIFFERENT Steam accounts.
+4. Launch normally. Run these commands in each game console:
+     steam_status
+     offlineNetStatus
+     networkSecurityStatus
+   Expected: online=1, steam_guard=1, huffman=1 fragments=1 join=1.
+   If Steam says hardened xlive.dll is missing, stop: fix the installation first.
+
+B. MANUAL START / REAL GAMEPLAY (same LAN is sufficient for this first test)
+1. Host: set sv_autostart 0, then Play Online > Find Match > Conflict.
+2. Guest: choose exactly the same playlist. Both must have the same nonzero
+   lobby ID and display both names. Joining the Steam lobby alone is NOT a pass.
+3. Guest runs xpartygo: neither PC should start. Host runs xpartygo: both load.
+4. In the map, both move, see each other, shoot, take damage, die and respawn.
+5. On both run steam_transport_status: connected state=3, nonzero relayPOP,
+   and sent/received counters increasing. Record networkSecurityStatus too.
+6. End the round normally. Both must return to the voting lobby with the SAME
+   lobby ID. Vote for option 2, have the host start, and repeat gameplay.
+7. Explicitly leave and rejoin. Repeat once with the host leaving, and once
+   closing Steam. There must be no crash or silent reopening to direct UDP.
+   Also force-close the host during gameplay. The guest must disconnect/return
+   normally or time out, never report recursive WSAECONNRESET socket errors.
+
+C. NATIVE COUNTDOWN
+1. Start a fresh Find Match lobby with host sv_autostart 1. Check the selected
+   playlist's party_minplayers, party_minLobbyTime and game countdown settings.
+2. Below minimum: no start. With minimum met: minimum lobby wait, pregame delay,
+   then visible countdown and match. Do not treat the initial lobby wait as a hang.
+3. Have the guest leave below minimum before expiry: countdown must cancel.
+   Rejoin: a fresh countdown. Set sv_autostart 0 mid-countdown: no automatic start.
+4. End the round and verify the same rules apply to the next vote/round.
+
+D. SAFE DIRECT-UDP BYPASS CHECK (only on your two PCs)
+1. Keep a Steam match running. Host runs offlineNetStatus; note port/rejected.
+   Use the reported port (normally 1000), not the Steam relay endpoint.
+2. On the guest, in PowerShell, replace HOST_LAN_IP and PORT below:
+     $probe = [Net.Sockets.UdpClient]::new()
+     $packet = [byte[]](255,255,255,255,112,105,110,103,10)
+     $null = $probe.Send($packet,$packet.Length,'HOST_LAN_IP',PORT)
+     $probe.Dispose()
+   This sends ONE harmless OOB ping directly to the native game socket.
+3. Host offlineNetStatus: rejected should increase; no new native peer/player
+   should appear and the existing Steam match should continue. If the OS firewall
+   blocks the packet, unchanged counters prove nothing: mark this check inconclusive.
+   Do not disable the firewall globally; scope any test allowance to your LAN PC.
+4. Leave the Steam lobby, repeat the one-packet probe. steam_guard must remain 1
+   and direct UDP must still be discarded. Restart offline to test LAN separately.
+
+E. REAL CROSS-NETWORK PROOF
+Move ONE PC to a mobile hotspot; disconnect its Ethernet/LAN adapter so there is
+no shared LAN path. Repeat section B and check nonzero relayPOP on both PCs.
+No port forwarding or host-IP settings. A same-LAN run alone is not this proof.
+
+F. BROWSER AND ERROR RECOVERY
+While host is in a match, guest leaves its match/lobby and opens Play Online >
+Server Browser. Select the host and verify actual gameplay, then Back returns to
+the multiplayer party screen. Also check System Link > Join Game lists the host.
+Refresh after host departure: stale rows must not join another server. Exit each
+PC normally after menus, a match and leave/rejoin. Repeat startup with Steam closed:
+offline remains usable with a nonfatal warning, not authenticated Steam gameplay.
+
+FAIL A STEP? Stop and report its letter/number, both build labels and hashes,
+steam_status, steam_transport_status, offlineNetStatus, networkSecurityStatus,
+console logs and a fresh full crash dump. Never send storage/identity or credentials.
+No malformed decompression/fragment payloads are needed in a live game: those
+boundaries and the x86 calling convention are checked by isolated fixtures.
+Developer fixture commands from the source root (not project DLL builds):
+  $env:QOS_X86_VCVARS='C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars32.bat'
+  python tools/security_network_test.py
+  python tools/security_transport_test.py
+Use your installed Python executable if it is not available as python. The second
+fixture uses local loopback UDP and a temporary test-only shim, never the game.
+
+This is an experimental Steam relay playtest, not a completed release.
+The SDK uses App ID 480; bundled Companion supplies Project Consolation activity.
+Find Match discovers compatible hosts and Steam Networking Messages / SDR carries
+the native game packets through loopback-only UDP bridges. Rebuild/deploy the
+matching Steam-enabled client/shim on BOTH PCs. Old relay lobbies are incompatible.
+The native query/game handshake remains in use; offline identities stay unchanged.
+
+CROSS-NETWORK RELAY TEST (primary acceptance test)
+1. Use two different Steam accounts and matching clients/map files/shims.
+2. Put the PCs on DIFFERENT networks (different homes or one on a phone hotspot).
+   No router port forwarding or steam_hostAddress setting is needed.
+3. PC 1 chooses Find Match / Conflict, waits in the lobby (sv_autostart 0).
+4. PC 2 chooses the same playlist. Confirm both Steam names appear, then START MATCH.
+5. Run steam_transport_status on both. Expect connected state=3, a nonzero relayPOP,
+   and increasing sent/received counters. The native join query uses 127.0.0.1
+   with a locally allocated bridge port, NOT the other PC's LAN IP.
+6. Both must enter the actual map, move, exchange damage, die and respawn.
+7. End the round, vote and start another without leaving the Steam lobby.
+8. Test invitations, explicit leave/rejoin, host departure and Steam sign-out.
+9. While PC 1 hosts an active match, PC 2 opens System Link / Join Game.
+   The running host should appear and joining should enter actual gameplay.
+10. From Play Online's party lobby, open SERVER BROWSER below FIND MATCH.
+    Verify the same running host appears; Back must return to that party lobby.
+    Check keyboard/controller navigation, F5 and mouse refresh, and a stale row
+    after refresh/host shutdown. Browser occupancy currently counts Steam members.
+Transport counters/lobby membership alone do not prove gameplay works. If it fails,
+send steam_status and steam_transport_status from both PCs, console.log and a dump.
 
 INSTALL ON EACH PC
 1. Use a supported patched QoS 1.1 multiplayer installation.
 2. Close the game and back up the existing client DLLs and consolation folder.
 3. Extract this ZIP into the game root, beside JB_LiveEngine_s.exe.
-4. For this local-playlist/LAN test, copy optional/offline/xlive.dll into the
-   game root too. Back up an existing game-root xlive.dll first. Do not change
-   the Windows system xlive.dll. Both LAN peers need the supplied shim.
+4. This Steam relay playtest requires the matching xlive.dll in the game root,
+   beside d3d9.dll. Back up an existing game-root xlive.dll first. Do not change
+   the Windows system xlive.dll. Do not substitute an older optional shim.
 5. Keep matching map files on both PCs. Shipment is not distributed in this ZIP;
    install the working mp_shipment map/zone and its dependencies on both PCs.
 6. Run Steam, sign into different Steam accounts on the two PCs, then launch
    with Launch Consolation.bat. Do not copy profiles/storage/identity files.
 
 STEAM INITIALIZATION AND DISCOVERY
+PLAYER NAME / DEVELOPER TAG / CUSTOM ACTIVITY
+steam_useSteamName defaults to 1. Check the game name against your Steam persona
+(QoS permits 15 UTF-8 bytes). Rename yourself in Steam during a match: the current
+game must keep the old name. Return to the lobby and start again: the new name
+must appear. In the lobby, Steam renames should appear on the next one-second poll.
+Use name "Custom Name" for a manual override; it applies at the next lobby when
+issued during a match. seta steam_useSteamName 1 restores automatic names.
+CSL is never forced. The authorized Steam account can use clanName CSL manually
+in Debug or Release; other accounts/signed-out Steam must be denied. Test
+seta clanName CSL too: it must not bypass the policy. Bots must not receive CSL.
+The server strips unverified remote CSL tags, INCLUDING the owner's remote
+connection until Steam tickets are bound to QoS connections. Test the owner's
+tag on its own listen server; do not mistake tag filtering for Steam authentication.
+Verify XUID/profile and equipment/stat storage remain unchanged after renaming.
+
+Companion requires the bundled x64 companion64.dll beside the game;
+the adapter alone is not enough. steam_presence_status must report state=1 and
+build=2 (or a compatible later build). A missing module must warn, never block
+offline play or matchmaking. Friends should see Project Consolation with a lobby
+or map/mode suffix; seta steam_presenceStatus 0 requests the exact plain title.
+This is custom Steam activity, not a changed Spacewar/storefront title.
+
+SDK INITIALIZATION AND DISCOVERY
 Run steam_status. Expect app=480 and online=1. No manual steam_init should be
 needed at startup. Existing SteamAppId/SteamGameId or steam_appid.txt settings
 take precedence over the default; use matching App IDs for the test.
 
-Host:   steam_lobby_create public
-Friend: steam_lobby_list
-Friend: steam_lobby_join <decimal lobby ID printed by host>
+PC 1: Play Online / Find Match, choose a playlist. With no compatible host,
+      expect a public lobby reservation, then a waiting lobby (sv_autostart 0).
+PC 2: Play Online / Find Match, choose the same compatible playlist.
+      Expect to join PC 1's lobby and wait for the host.
+PC 1: Check both Steam names on the match lobby screen. Both vote on an option,
+      then the host presses START MATCH (or runs steam_match_start).
+      Both PCs should load the match. There is no System Link navigation.
+For automatic starts, use seta sv_autostart 1 before Find Match.
+sv_autostart is saved and defaults to 0; deliberate waiting has no 60s timeout.
+Check automatic starts with the selected playlist's party_minplayers:
+  - Below minimum: stay in the voting lobby, no countdown.
+  - Meet minimum: wait party_minLobbyTime, then the pregame delay and visible timer.
+  - A player leaves below minimum: timer cancels; rejoining arms a fresh timer.
+  - Disable sv_autostart mid-countdown: stay in the lobby without launching.
+  - Re-enable it: a fresh countdown runs; voting still selects the next map/mode.
+  - Host xpartygo manually starts; a non-host xpartygo must not start either PC.
+  - End a match: retain the Steam lobby ID, reset votes and repeat these checks.
+Starting a native hosted match separately also advertises automatically.
+steam_hostAddress is a legacy LAN setting and does not route Steam relay gameplay.
+steam_autoLobby defaults to 1 for automatic advertisement.
+steam_lobby_list/join/create remain available for diagnostics.
 
 Both should report the same nonzero lobby ID. A two-member count should appear
 when listing the lobby. Test steam_lobby_leave and rejoin. Test the invitation
-overlay with steam_lobby_invite and accepting the invitation on the other PC.
-These operations verify Steam discovery/membership only, not game connection.
+panel with steam_lobby_invite: select a friend and press INVITE TO LOBBY, then
+accept the invitation on the other PC. steam_overlay_invite tests the fallback.
+The host should log "published running QoS host" and the friend "joining QoS
+host ... via validated session query", followed by native connection/loading.
+If the lobby is created before starting the match, the friend waits for the
+host to start. Check both players actually enter the map, can see each other,
+move and exchange damage: a lobby member count alone is not success.
+If querying times out, verify Steam relay connectivity and matching hardened DLLs;
+leave/rejoin the Steam lobby to retry. Do not host a match on the joining PC.
 
 PLAYLISTS AND GAMEPLAY
 Open Play Online / Find Match. Look for the log:
@@ -38,8 +196,38 @@ The latter has only equally weighted mp_shipment/gg and mp_shipment/dm entries;
 it is excluded from automatic Quick Match. Stock playlists 1-9 are preserved.
 The updated playlists.info and Gun Game script are embedded in patch_consolation.ff.
 
-If native Find Match cannot start a session, report it separately. Use System
-Link or devmap to verify the game modes; native online search is not Steam yet.
+FIND MATCH TEST (both PCs must run the rebuilt client)
+1. PC 1: Find Match with no compatible host. Expect automatic creation and
+   a map/mode selected with the native weighted rotation. It waits by default;
+   steam_match_start launches it, or sv_autostart 1 enables automatic startup.
+2. Friend: leave any existing Steam lobby, then Play Online / Find Match.
+3. Select a playlist compatible with the host's current map and game mode.
+   Gun Game requires gg on one of its maps. [DEV] Shipment 24/7 requires
+   mp_shipment with gg or dm; tdm or another map must NOT match that playlist.
+4. Expect "Steam Find Match: searching for running hosts in ...", then
+   "joining QoS host ... via validated session query" and map loading.
+5. Repeat with an incompatible map/mode: it must NOT join that host. Expect
+   a new compatible host to be created, not the old infinite LIVE search loop.
+6. Leave the search screen (confirm leaving), or use steam_match_cancel during
+   a pending search/reservation. A late Steam join/create must not connect or
+   launch a match after cancelling. Map startup already underway is not a search.
+7. Signed-out Steam should give a nonfatal warning/error, not start LIVE search.
+8. Test both PCs searching together. During the reservation visibility window,
+   an existing running host/lower visible Steam owner should win. Report duplicate
+   hosts if Steam discovery has not propagated; this is best-effort coordination.
+9. End the Find Match-hosted match: both players should return to the match
+   lobby with the SAME Steam lobby ID, not System Link. Check that the fresh
+   vote starts at zero. Have the friend vote for option 2; start another round.
+   Both must reconnect even when the host's UDP address/port stays unchanged.
+10. Use LEAVE LOBBY to leave explicitly. The lobby must not reopen on that PC.
+    Host migration is not implemented: if the host leaves, the friend leaves
+    and starts a fresh Find Match. Separately auto-advertised manual map hosts
+    still retire their lobby on match end.
+This is solo joining/automatic hosting with experimental Steam relay transport,
+not grouped-party migration or host migration.
+Use steam_status for search state; steam_find_match invokes the same menu search.
+
+Use System Link or devmap to verify the game modes separately.
 Console single-player bring-up:
   g_gametype gg
   devmap mp_shipment
@@ -48,9 +236,11 @@ player spawning, deaths, zero respawn countdown, and return to the frontend.
 Check a stock mode too. CTF is absent from the retail playlist and was not added
 or given a new delay rule. Killcam duration is separate from respawn delay.
 
-For actual two-PC LAN play, host through System Link. The other PC uses its
+For separate two-PC offline LAN play, restart both games with Steam closed, then
+host through System Link. The other PC uses its
 System Link browser or connectIP <host-LAN-IP>:1000. Do not use 127.0.0.1 for
-another PC. Steam lobby membership does not establish this LAN connection.
+another PC. This also tests the same underlying connection path separately
+from Steam discovery, so it helps isolate a Steam failure from a LAN failure.
 
 FAILURE / SHUTDOWN CHECKS
 1. Exit normally after a menu session, a match, and Steam lobby leave/rejoin.
@@ -62,3 +252,36 @@ REPORT
 Include the client version/build label, test step, expected/actual behavior,
 steam_status output, console.log and a full dump if there is a crash. Never
 distribute private identity files, profile storage or Steam credentials.
+
+FINAL LOBBY / PROGRESSION ACCEPTANCE (0.1.1-net_test)
+Use the matching Release DLLs and latest patch_consolation.ff/GFx files on BOTH
+PCs. Older DLLs or cached movies can make asset fixes appear ineffective: fully
+exit the game before replacing files. No devmap/cheat session is a progression test.
+
+1. Choose a public stock playlist through Find Match on both PCs. Record each
+   player's rank/XP and leaderboard values before starting. Keep sv_autostart 0.
+2. Verify both names, localized map and mode on separate lines, two small map
+   previews, vote counts and no redundant playlist block or numeric map prefix.
+   F4 votes for the first card; F5 votes for the second. Each player's replacement
+   vote must replace their previous vote, not add another one.
+3. Start as host; play a normal match with actual kills/objectives on both PCs.
+   On each PC, capture steam_status and steam_leaderboards_status before ending.
+   Public progression must be enabled on BOTH; lobby membership alone proves nothing.
+4. End normally, not by quitting the host. Both must return to the SAME match
+   lobby ID with reset votes, not a private party or main menu. Start a second
+   match and verify both reconnect, move and exchange damage again.
+5. Allow pending stats/leaderboard work to finish. Check rank/XP and leaderboard
+   changes on BOTH PCs. Fully restart each game and verify saved progression;
+   check the other account's ranking too. A successful queue/HTTP/API call alone
+   does not establish that the displayed score or persistence is correct.
+6. Escape from the host lobby must leave it without steam_lobby_leave. The guest
+   must leave the closed host lobby too. Repeat Escape immediately during a
+   pending create/join; no late callback may leave hidden membership behind.
+7. Check friends and clan-tag dialogs for readable native-font labels, working
+   input/selection, cancel and return navigation. In Server Browser, verify F6
+   SHOW NON-DEDICATED SERVERS switches the visible result set, including zero rows.
+
+Leaderboards currently use the configured App ID (480 for this playtest). Both
+accounts must use that same App ID. These client-submitted scores are experimental,
+not authoritative anti-cheat rankings, and do not automatically migrate to a future
+App ID. Global means shared within this App ID/board namespace, not every Steam game.

@@ -25,6 +25,37 @@ def function_body(text, signature):
 
 
 class DvarBindingContracts(unittest.TestCase):
+    def test_bot_commands_advance_on_native_server_clock(self):
+        body = function_body(source("src/component/bots.cpp"), "void bot_user_move_impl(std::uintptr_t client)\n")
+        self.assertIn("cmd.serverTime = *reinterpret_cast<const int*>(game::game_offset(0x11CA5D84))", body)
+        self.assertNotIn("cmd.serverTime = bot_ps->commandTime", body)
+
+    def test_bot_targeting_uses_authoritative_session_team(self):
+        body = function_body(source("src/component/bots.cpp"), "game::bot_team client_team(")
+        self.assertIn("+ 13036", body)
+        for number, name in enumerate(("free", "axis", "allies", "spectator")):
+            self.assertIn(f"case {number}: return game::bot_team::{name}", body)
+        self.assertLess(body.index("+ 13036"), body.index('"teamNum"'))
+
+    def test_generic_text_setter_uses_verified_native_abi(self):
+        body = function_body(source("src/game/game.cpp"), "void Dvar_SetFromStringByName(")
+        asm = body[body.index("__asm"):]
+        self.assertIn("0x10278F80", body)
+        self.assertEqual(re.findall(r"^\s*push ([^/\n]+)", asm, re.MULTILINE),
+                         ["0 ", "dvarName"])
+        self.assertIn("mov eax, value", asm)
+        self.assertIn("add esp, 8", asm)
+        self.assertIn("!dvarName || !*dvarName || !value", body)
+
+    def test_numeric_callers_do_not_use_string_only_setter(self):
+        bots = source("src/component/bots.cpp")
+        patches = source("src/component/engine/patches/patches.cpp")
+        self.assertIn('Dvar_SetFromStringByName("bot_maxHealth"', bots)
+        self.assertIn('Dvar_SetFromStringByName("cl_paused"', patches)
+        self.assertIn('Dvar_SetFromStringByName(setting.name', patches)
+        self.assertNotIn("Dvar_SetString(", bots)
+        self.assertNotIn("Dvar_SetString(", patches)
+
     def test_overhead_default_and_removed_cycle_command(self):
         patches = source("src/component/engine/patches/patches.cpp")
         self.assertRegex(patches, r'"cg_overheadNamesFont",\s*"[^"\n]*",\s*2, 0, 4, game::dvar_flags::saved \| game::dvar_flags::cheat_protected')
