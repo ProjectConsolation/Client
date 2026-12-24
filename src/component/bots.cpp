@@ -1200,7 +1200,6 @@ namespace bots
 
 			scheduler::on_shutdown([]
 				{
-					bot_difficulty = nullptr;
 					for (auto& state : s_fire_control) state = {};
 					std::fill_n(s_tracked_target, MAX_CLIENTS, -1);
 					std::memset(s_last_visible_time, 0, sizeof(s_last_visible_time));

@@ -717,37 +717,33 @@ namespace dvars
 					refresh_existing_override(make_float("cg_overheadNamesSize", "Overhead name font scale", 0.5f, 0.0f, 1.0f, game::dvar_flags::saved));
 				}, scheduler::main, 250ms);
 
-			scheduler::on_shutdown([]
-				{
-					bot_maxHealth = nullptr;
-					m_rawInput = nullptr;
-					gpad_enabled = nullptr;
-					gpad_present = nullptr;
-					gpad_in_use = nullptr;
-					gpad_debug = nullptr;
-					gpad_buttonsConfig = nullptr;
-					gpad_sticksConfig = nullptr;
-					gpad_rumble = nullptr;
-					gpad_stick_deadzone_min = nullptr;
-					gpad_stick_deadzone_max = nullptr;
-					gpad_button_deadzone = nullptr;
-					gpad_menu_scroll_delay_first = nullptr;
-					gpad_menu_scroll_delay_rest = nullptr;
-					gpad_menu_scroll_delay_min = nullptr;
-					gpad_menu_scroll_accel_time = nullptr;
-					input_invertPitch = nullptr;
-					// Renderer dvars are process-global. G_ShutdownGame also runs during
-					// map transitions, so clearing these cached pointers here permanently
-					// disables the overlays after devmap/map.
-					r_aspectRatioCustomEnable = nullptr;
-					r_aspectRatioCustom = nullptr;
-					r_ultrawideCustomMode = nullptr;
-				});
+			// Registered dvars are process-global. G_ShutdownGame also runs on every
+			// map change, so the cached pointers are only cleared in pre_destroy.
 		}
 
 		void pre_destroy() override
 		{
 			runtime_dvar_sync_enabled.store(false, std::memory_order_release);
+			bot_maxHealth = nullptr;
+			m_rawInput = nullptr;
+			gpad_enabled = nullptr;
+			gpad_present = nullptr;
+			gpad_in_use = nullptr;
+			gpad_debug = nullptr;
+			gpad_buttonsConfig = nullptr;
+			gpad_sticksConfig = nullptr;
+			gpad_rumble = nullptr;
+			gpad_stick_deadzone_min = nullptr;
+			gpad_stick_deadzone_max = nullptr;
+			gpad_button_deadzone = nullptr;
+			gpad_menu_scroll_delay_first = nullptr;
+			gpad_menu_scroll_delay_rest = nullptr;
+			gpad_menu_scroll_delay_min = nullptr;
+			gpad_menu_scroll_accel_time = nullptr;
+			input_invertPitch = nullptr;
+			r_aspectRatioCustomEnable = nullptr;
+			r_aspectRatioCustom = nullptr;
+			r_ultrawideCustomMode = nullptr;
 			cg_drawWatermark = nullptr;
 			cg_drawVersion = nullptr;
 			cg_drawVersionX = nullptr;

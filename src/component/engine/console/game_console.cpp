@@ -2652,7 +2652,6 @@ namespace game_console
 					set_overlay_active(false);
 					key_was_down.fill(false);
 					key_next_repeat_time.fill(0);
-					con_outputHeightScale = nullptr;
 				});
 
 			scheduler::once([]
