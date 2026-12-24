@@ -119,12 +119,48 @@ namespace game
 		return answer;
 	}
 
+	namespace
+	{
+		// Same shared lock as the native DB_EnumXAssets_FastFile (103DFCA0):
+		// 1010E840 acquires it, and a decrement of the reader count at +8 of
+		// the storage that 10562508 points to releases it.
+		class db_read_lock final
+		{
+		public:
+			db_read_lock()
+			{
+				// The storage pointer is cleared during process teardown.
+				if (!*storage()) return;
+				reinterpret_cast<void(__stdcall*)(std::uintptr_t)>(game_offset(0x1010E840))(game_offset(0x105624F8));
+				locked_ = true;
+			}
+
+			~db_read_lock()
+			{
+				if (locked_) InterlockedDecrement(*storage() + 2);
+			}
+
+			db_read_lock(const db_read_lock&) = delete;
+			db_read_lock& operator=(const db_read_lock&) = delete;
+
+			explicit operator bool() const { return locked_; }
+
+		private:
+			static volatile long** storage()
+			{
+				return reinterpret_cast<volatile long**>(game_offset(0x10562508));
+			}
+
+			bool locked_ = false;
+		};
+
+		constexpr unsigned int db_hash_table_size = 20000;
+	}
+
 	void DB_EnumXAssetEntries(XAssetType type, std::function<void(XAssetEntryPoolEntry*)> callback, bool overrides)
 	{
-		volatile long* lock = reinterpret_cast<volatile long*>(game_offset(0x1056250A));
-		InterlockedIncrement(lock);
-
-		while (*reinterpret_cast<volatile long*>(game_offset(0x105624F8))) std::this_thread::sleep_for(1ms);
+		const db_read_lock lock;
+		if (!lock) return;
 
 		unsigned int index = 0;
 		do
@@ -156,8 +192,7 @@ namespace game
 				} while (hashIndex);
 			}
 			++index;
-		} while (index < 0x9C40);
-		InterlockedDecrement(lock);
+		} while (index < db_hash_table_size);
 	}
 
 	unsigned int Scr_GetFunctionHandle(const char* filename, const char* funcHandle)
