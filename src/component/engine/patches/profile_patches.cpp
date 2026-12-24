@@ -333,7 +333,14 @@ namespace profile_patches
 				return;
 			}
 
-			utils::io::write_file(path, deduped, false);
+			// Cleaning up is not a user edit: keep the timestamp, which decides
+			// whether this file may replace the game's own config.
+			std::error_code error;
+			const auto modified = std::filesystem::last_write_time(path, error);
+			if (utils::io::write_file(path, deduped, false) && !error)
+			{
+				std::filesystem::last_write_time(path, modified, error);
+			}
 		}
 
 		void decrypt_in_place(std::string& data)
@@ -466,6 +473,17 @@ namespace profile_patches
 			return {};
 		}
 
+		// The game saves its own config whenever a setting changes, but the custom
+		// copy is only refreshed when a match ends. An older copy is out of date.
+		bool stock_profile_config_is_newer(const std::string& source_path)
+		{
+			std::error_code error;
+			const auto stock_time = std::filesystem::last_write_time(build_profile_config_path(), error);
+			if (error) return false;
+			const auto source_time = std::filesystem::last_write_time(source_path, error);
+			return !error && stock_time > source_time;
+		}
+
 		bool import_custom_profile_config_into_stock()
 		{
 			const auto source_path = get_custom_profile_import_path();
@@ -588,7 +606,7 @@ namespace profile_patches
 					return;
 				}
 
-				if (import_custom_profile_config_into_stock())
+				if (stock_profile_config_is_newer(source_path) || import_custom_profile_config_into_stock())
 				{
 					imported_profile = profile_name;
 					missing_profile.clear();
