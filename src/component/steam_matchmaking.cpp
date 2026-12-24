@@ -448,6 +448,7 @@ namespace steam_matchmaking
 						}
 						friends_refresh();
 						persist_public_stats();
+						leave_abandoned_lobby();
 						maintain_auto_lobby();
 						publish_game();
 						connect_game();
@@ -670,7 +671,7 @@ namespace steam_matchmaking
 					}
 					SteamMatchmaking()->LeaveLobby(lobby_);
 				}
-				lobby_ = CSteamID();
+				lobby_ = joined_host_ = CSteamID();
 				menu_file::set_match_lobby(false);
 				auto_lobby_ = auto_match_started_ = false;
 				playlist_lobby_ = false;
@@ -868,6 +869,7 @@ namespace steam_matchmaking
 			bool identity_reserved_ = false;
 			HMODULE module_ = nullptr;
 			CSteamID lobby_;
+			CSteamID joined_host_; // host of a joined lobby; empty for our own
 			uint32 host_ip_ = 0, published_ip_ = 0, attempted_ip_ = 0;
 			uint16 host_port_ = 0, published_port_ = 0, attempted_port_ = 0;
 			bool published_ready_ = false;
@@ -1427,6 +1429,22 @@ namespace steam_matchmaking
 					current[host_entry_].map, current[host_entry_].gametype);
 			}
 
+			void leave_abandoned_lobby()
+			{
+				if (!lobby_.IsValid() || !joined_host_.IsValid() || pending_ || leave_requested_) return;
+				// Steam hands a lobby to a guest when its host leaves or drops out,
+				// but nobody left in it runs the match. A connected or loading
+				// client returns to the menus through the native timeout first.
+				if (*reinterpret_cast<const int*>(game::game_offset(0x111F45F8)) >= 3) return;
+				const auto owner = SteamMatchmaking()->GetLobbyOwner(lobby_);
+				const bool closed = !std::strcmp(SteamMatchmaking()->GetLobbyData(lobby_, "csl_host_state"), "closed");
+				if (!closed && (!owner.IsValid() || owner == joined_host_)) return;
+				const bool playlist = playlist_lobby_;
+				leave();
+				if (playlist) command::execute("party_leavematchlobby; sf_open mpxblivemain");
+				find_match_error("The host left the lobby.");
+			}
+
 			void maintain_auto_lobby()
 			{
 				// An explicit map/Start Match action also ends pre-game waiting.
@@ -1635,7 +1653,7 @@ namespace steam_matchmaking
 				if (result->m_ulSteamIDLobby == lobby_.ConvertToUint64())
 				{
 					close_transport();
-					lobby_ = CSteamID();
+					lobby_ = joined_host_ = CSteamID();
 					menu_file::set_match_lobby(false);
 					waiting_host_ = false;
 					playlist_lobby_ = auto_lobby_ = auto_match_started_ = false;
@@ -1837,6 +1855,7 @@ namespace steam_matchmaking
 					console::error("Steam: incompatible lobby; left without connecting to gameplay.\n");
 					return;
 				}
+				joined_host_ = SteamMatchmaking()->GetLobbyOwner(lobby_);
 				// Guests need the same retained-lobby classification as the creator.
 				playlist_lobby_ = *SteamMatchmaking()->GetLobbyData(lobby_, "csl_vote_round") != 0;
 				game::Dvar_SetFromStringByName("csl_public_match", playlist_lobby_ ? "1" : "0");
