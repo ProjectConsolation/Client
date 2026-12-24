@@ -22,7 +22,7 @@ namespace bots
 		constexpr int PS_CLIENTNUM_OFFSET = 0xE8;
 		constexpr int PS_MAXHEALTH_OFFSET = 0x32C4;
 		constexpr int CLIENT_ENTITYPTR_OFF = 0x2128C;
-		constexpr int CLIENT_LAST_USERCMD_OFF = 0x20E9C;
+		constexpr int CLIENT_LAST_USERCMD_OFF = 0x20E5C; // QoS 102EF480 copies the usercmd here
 		constexpr int CLIENT_USERINFO_OFF = 1604;
 		constexpr int SNAPINFO_STRIDE = 13504;
 		constexpr int SNAPINFO_DEAD_OFF = 0x3228;
