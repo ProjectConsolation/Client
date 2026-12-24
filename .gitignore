@@ -1045,3 +1045,9 @@ tools/test_controller_text_abi.py
 tools/test_offline_transport.cpp
 tools/test_offline_transport.py
 tools/test_shared_map_assets.cpp
+
+# Development tools and tests stay local; only what the build and nightly CI run is tracked.
+/tests/
+/tools/*
+!/tools/premake5.exe
+!/tools/package-nightly.ps1
