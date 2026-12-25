@@ -4,29 +4,29 @@
 #include <DbgHelp.h>
 #pragma comment(lib, "dbghelp.lib")
 
-#include <gsl/gsl>
-
 namespace exception
 {
 	namespace
 	{
-		constexpr MINIDUMP_TYPE get_minidump_type()
-		{
-			const auto type = MiniDumpIgnoreInaccessibleMemory //
-				| MiniDumpWithDataSegs //
-				| MiniDumpWithHandleData //
-				| MiniDumpScanMemory //
-				| MiniDumpWithProcessThreadData //
-				| MiniDumpWithFullMemoryInfo //
-				| MiniDumpWithThreadInfo //
-				| MiniDumpWithUnloadedModules;
+		// Same selection as IW4x's default minidump type, plus unloaded modules.
+		constexpr int default_type = MiniDumpIgnoreInaccessibleMemory //
+			| MiniDumpWithHandleData //
+			| MiniDumpScanMemory //
+			| MiniDumpWithProcessThreadData //
+			| MiniDumpWithFullMemoryInfo //
+			| MiniDumpWithThreadInfo //
+			| MiniDumpWithUnloadedModules;
 
-			return static_cast<MINIDUMP_TYPE>(type);
-		}
-
+		int minidump_type = default_type;
 	}
 
-	bool write_minidump_file(const LPEXCEPTION_POINTERS exceptioninfo, const char* filename)
+	void set_minidump_type(const bool globals, const bool code)
+	{
+		minidump_type = default_type | (globals ? MiniDumpWithDataSegs : 0) | (code ? MiniDumpWithCodeSegs : 0);
+	}
+
+	bool write_minidump_file(const LPEXCEPTION_POINTERS exceptioninfo, const char* filename,
+		const DWORD thread_id)
 	{
 		// Write directly to disk: wtaf.dmp caught bad_alloc when the x86 exit
 		// reporter tried to append an entire large dump to a string.
@@ -34,14 +34,13 @@ namespace exception
 			FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
 		if (file_handle == INVALID_HANDLE_VALUE) return false;
 
-		const auto _ = gsl::finally([file_handle]()
-		{
-			CloseHandle(file_handle);
-		});
-
-		MINIDUMP_EXCEPTION_INFORMATION info = {GetCurrentThreadId(), exceptioninfo, FALSE};
+		MINIDUMP_EXCEPTION_INFORMATION info = {thread_id, exceptioninfo, FALSE};
 		const bool written = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file_handle,
-			get_minidump_type(), exceptioninfo ? &info : nullptr, nullptr, nullptr) != FALSE;
-		return written && FlushFileBuffers(file_handle) != FALSE;
+			static_cast<MINIDUMP_TYPE>(minidump_type), exceptioninfo ? &info : nullptr, nullptr, nullptr) != FALSE;
+		const bool complete = written && FlushFileBuffers(file_handle) != FALSE;
+		CloseHandle(file_handle);
+		// Do not leave an empty or partial dump behind, for example on a full disk.
+		if (!complete) DeleteFileA(filename);
+		return complete;
 	}
 }

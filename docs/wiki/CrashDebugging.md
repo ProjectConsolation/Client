@@ -14,26 +14,22 @@ That means local builds usually need administrator rights, because the output pa
 
 Consolation writes `.dmp` files into a `minidumps` folder under the game working directory.
 
-Examples:
-- `C:\Program Files (x86)\Activision\Quantum of Solace(TM)\minidumps\consolation-crash-<timestamp>.dmp`
-- `C:\Program Files (x86)\Activision\Quantum of Solace(TM)\minidumps\consolation-hang-<timestamp>.dmp`
+File names contain the client version and time:
 
-## Hang Watchdog
+- `consolation-crash-<version>-<time>.dmp`: the game crashed.
+- `consolation-exit-<version>-<time>.dmp` and `consolation-gs-failure-<version>-<time>.dmp`: unexpected exits, Debug builds only.
+- `quit-hang.dmp` and `quit-hang.log`: quitting was stuck for 15 seconds, so the client ended the process. The log names the stage.
 
-The watchdog monitors the main thread heartbeat. If it stops updating for 10 seconds, the watchdog:
-1. Writes a hang dump (`consolation-hang-*.dmp`)
-2. Terminates the process
-
-To disable the watchdog:
-- Launch with `-no_watchdog`
+If the folder cannot be written, the dump goes to the temp folder as `Project-consolation-crash-...dmp`.
 
 ## Exception Handler
 
-The crash handler installs an exception filter that writes a minidump on crash.
+The handler is always installed. It writes the dump, hides the game window and shows the exception, module offset and registers, with the option to copy them. Stack overflows are included. Other modules cannot replace the handler.
 
-Flags:
-- `-crashdump` installs the handler immediately
-- `-no_crashdump` disables crash dumps entirely
+Dumps are small by default. Launch flags add more:
+
+- `-bigminidumps`: also global variables (about 100 MB).
+- `-reallybigminidumps`: also code.
 
 ## Boot and Engine Logs
 
