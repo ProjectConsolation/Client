@@ -1003,6 +1003,47 @@ namespace menu_file
 		utils::hook::detour stock_guide_hook;
 		utils::hook::detour localized_message_hook;
 
+		// Scaleform texture_swap (1040E330) looks up a "mapimg_<map>" material for the
+		// map pictures in the select and lobby screens. Stock maps ship theirs in ui_mp;
+		// DLC and custom maps supply consolation/images/mapimg_<map>.png instead.
+		using find_material_t = game::Material*(__cdecl*)(int, const char*);
+		find_material_t native_find_material = nullptr;
+
+		game::Material* __cdecl map_preview_material_stub(const int type, const char* name)
+		{
+			constexpr std::string_view prefix = "mapimg_";
+			if (name && strnlen(name, 64) < 64)
+			{
+				const auto id = utils::string::to_lower(name);
+				if (id.starts_with(prefix)
+					&& id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") == std::string::npos)
+				{
+					for (const auto& file : {id + ".png", "preview_mp_" + id.substr(prefix.size()) + ".png"})
+					{
+						std::string path;
+						if (!filesystem::find_file("images/" + file, &path)) continue;
+						if (auto* material = menu_image::get(file)) return material;
+					}
+				}
+			}
+			return native_find_material(type, name);
+		}
+
+		void install_map_previews()
+		{
+			// push 6; call DB_FindXAssetHeader; add esp, 8
+			const auto site = game::game_offset(0x1040E391);
+			const auto* code = reinterpret_cast<const unsigned char*>(site);
+			if (code[-2] != 0x6A || code[-1] != 0x06 || code[0] != 0xE8
+				|| code[5] != 0x83 || code[6] != 0xC4 || code[7] != 0x08)
+			{
+				console::warn("[menu - image] map previews skipped: unexpected native instructions\n");
+				return;
+			}
+			native_find_material = reinterpret_cast<find_material_t>(site + 5 + *reinterpret_cast<const std::int32_t*>(code + 1));
+			utils::hook::call(site, map_preview_material_stub);
+		}
+
 		int __cdecl open_discord()
 		{
 			const auto result = ShellExecuteA(nullptr, "open", "https://discord.gg/XSrTvXJcsw", nullptr, nullptr, SW_SHOWNORMAL);
@@ -1994,6 +2035,7 @@ namespace menu_file
 				// windows use the custom background. All other windows stay native.
 				window_paint_hook.create(game::game_offset(0x102D1A00), window_paint_stub);
 				console::info("[menu - open] installed: native openmenu hook with disk-source diagnostics\n");
+				install_map_previews();
 				register_commands();
 				ingame_settings::register_commands();
 			}

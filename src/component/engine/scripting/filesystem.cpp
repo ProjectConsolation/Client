@@ -184,6 +184,8 @@ namespace filesystem
 			initialized = true;
 			engine_paths_registered = false;
 
+			// Later paths win. The launcher unpacks DLC packs here, including images/.
+			filesystem::register_path(L"consolation/zone");
 			filesystem::register_path(L".");
 			filesystem::register_path(L"consolation");
 			filesystem::register_path(L"consolation/menu");
