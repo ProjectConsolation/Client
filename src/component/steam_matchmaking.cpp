@@ -557,7 +557,7 @@ namespace steam_matchmaking
 				// join can be left immediately, never orphaning membership.
 				if (find_host_pending_) cancelled_auto_create_ = true;
 				else if (find_join_pending_) cancelled_find_join_ = true;
-				else { listed_.Cancel(); pending_ = false; }
+				else { listed_.Cancel(); pending_ = browser_pending_ = false; }
 				if (auto_lobby_ && !auto_match_started_ && !host_launch_started_ && !pending_)
 				{
 					host_resolve_at_ = 0; resolving_find_host_ = false;
@@ -584,6 +584,8 @@ namespace steam_matchmaking
 				auto* matchmaking = SteamMatchmaking();
 				matchmaking->AddRequestLobbyListStringFilter("csl_product", product, k_ELobbyComparisonEqual);
 				matchmaking->AddRequestLobbyListStringFilter("csl_protocol", protocol, k_ELobbyComparisonEqual);
+				// Waiting lobbies would otherwise use up the result limit below.
+				if (browser) matchmaking->AddRequestLobbyListStringFilter("csl_game_ready", "1", k_ELobbyComparisonEqual);
 				if (browser && !browser_show_listen())
 					matchmaking->AddRequestLobbyListStringFilter("csl_server_kind", "dedicated", k_ELobbyComparisonEqual);
 				if (!browser) matchmaking->AddRequestLobbyListFilterSlotsAvailable(1);
@@ -593,10 +595,18 @@ namespace steam_matchmaking
 				if (begin(call)) listed_.Set(call, this, &service::listed);
 			}
 
+			void list_lobbies()
+			{
+				// Results of a manual list must not be taken for Find Match candidates.
+				if (finding_) { console::warn("Steam: wait for Find Match to finish.\n"); return; }
+				list();
+			}
+
 			void browser_refresh()
 			{
-				if (pending_ || finding_ || resolving_find_host_)
-				{ console::warn("Server Browser: wait for the current Steam operation.\n"); return; }
+				if (browser_pending_) return; // results are already on their way
+				// Opening the list while Steam is busy must not leave it empty until F5.
+				if (pending_ || finding_ || resolving_find_host_) { browser_refresh_queued_ = true; return; }
 				browser_rows_.clear();
 				game::Dvar_SetFromStringByName("csl_browser_count", "0");
 				game::Dvar_SetFromStringByName("csl_browser_revision", std::to_string(++browser_revision_).c_str());
@@ -627,7 +637,8 @@ namespace steam_matchmaking
 
 			void join(const std::string& text)
 			{
-				if (!ready() || lobby_.IsValid()) return;
+				if (!ready()) return;
+				if (lobby_.IsValid()) { console::warn("Steam: leave your current lobby before joining another one.\n"); return; }
 				uint64 id = 0;
 				const auto parsed = std::from_chars(text.data(), text.data() + text.size(), id);
 				const CSteamID target(id);
@@ -1093,11 +1104,47 @@ namespace steam_matchmaking
 				presence_.update(detail);
 			}
 
+			// GetLobbyOwner only answers for lobbies we are a member of, so a search result
+			// has no visible owner. Hosts publish their own ID for discovery; it is only used
+			// to order candidates and is checked against the real owner after joining.
+			static CSteamID lobby_host(const CSteamID lobby)
+			{
+				const auto* text = SteamMatchmaking()->GetLobbyData(lobby, "csl_host_id");
+				const auto length = text ? strnlen(text, 21) : 0;
+				uint64 value = 0;
+				if (length && length <= 20)
+				{
+					const auto parsed = std::from_chars(text, text + length, value);
+					const CSteamID host(value);
+					if (parsed.ec == std::errc{} && parsed.ptr == text + length && host.IsValid() && host.BIndividualAccount()) return host;
+				}
+				return SteamMatchmaking()->GetLobbyOwner(lobby);
+			}
+
+			static bool host_present(const CSteamID lobby)
+			{
+				return lobby_host(lobby) == SteamMatchmaking()->GetLobbyOwner(lobby); // members only
+			}
+
+			// Leaves a lobby during a search without ending the search itself.
+			void drop_candidate()
+			{
+				close_transport(); // the next lobby needs our native identity published again
+				if (SteamMatchmaking()->GetLobbyOwner(lobby_) == SteamUser()->GetSteamID())
+				{
+					SteamMatchmaking()->SetLobbyData(lobby_, "csl_game_ready", "0");
+					SteamMatchmaking()->SetLobbyData(lobby_, "csl_host_state", "closed");
+				}
+				SteamMatchmaking()->LeaveLobby(lobby_);
+				lobby_ = joined_host_ = CSteamID();
+				auto_lobby_ = auto_match_started_ = playlist_lobby_ = false;
+			}
+
 			bool eligible(CSteamID lobby)
 			{
 				auto* matchmaking = SteamMatchmaking();
 				return lobby.IsValid() && lobby.IsLobby()
-					&& matchmaking->GetLobbyOwner(lobby) != SteamUser()->GetSteamID()
+					&& lobby_host(lobby) != SteamUser()->GetSteamID()
 					&& !std::strcmp(matchmaking->GetLobbyData(lobby, "csl_product"), product)
 					&& !std::strcmp(matchmaking->GetLobbyData(lobby, "csl_protocol"), protocol)
 					&& find_match_server_kind(matchmaking->GetLobbyData(lobby, "csl_server_kind"))
@@ -1113,7 +1160,7 @@ namespace steam_matchmaking
 			{
 				auto* mm = SteamMatchmaking();
 				const std::string map = mm->GetLobbyData(lobby, "csl_map"), mode = mm->GetLobbyData(lobby, "csl_gametype");
-				return lobby.IsValid() && lobby.IsLobby() && mm->GetLobbyOwner(lobby) != SteamUser()->GetSteamID()
+				return lobby.IsValid() && lobby.IsLobby() && lobby_host(lobby) != SteamUser()->GetSteamID()
 					&& !std::strcmp(mm->GetLobbyData(lobby, "csl_product"), product)
 					&& !std::strcmp(mm->GetLobbyData(lobby, "csl_protocol"), protocol)
 					&& !std::strcmp(mm->GetLobbyData(lobby, "csl_game_ready"), "1")
@@ -1220,9 +1267,14 @@ namespace steam_matchmaking
 				if (choose) host_entry_ = choose_host_entry();
 				if (host_entry_ < 0 || static_cast<std::size_t>(host_entry_) >= find_rotation_.size()) return false;
 				vote_entries_.fill(host_entry_);
+				// Offer a different match each round, not always the playlist's first entry.
+				std::vector<int> others;
+				const auto& first = find_rotation_[host_entry_];
 				for (std::size_t i = 0; i < find_rotation_.size(); ++i)
-					if (find_rotation_[i].weight > 0 && static_cast<int>(i) != host_entry_)
-					{ vote_entries_[1] = static_cast<int>(i); break; }
+					if (find_rotation_[i].weight > 0 && (std::strncmp(find_rotation_[i].map, first.map, sizeof(first.map))
+						|| std::strncmp(find_rotation_[i].gametype, first.gametype, sizeof(first.gametype))))
+						others.push_back(static_cast<int>(i));
+				if (!others.empty()) vote_entries_[1] = others[(GetTickCount64() / 16) % others.size()];
 				auto* mm = SteamMatchmaking();
 				for (int choice = 0; choice < 2; ++choice)
 				{
@@ -1392,6 +1444,7 @@ namespace steam_matchmaking
 				std::string name;
 				if (!selected_rotation(current, name) || name != find_name_
 					|| host_entry_ < 0 || static_cast<std::size_t>(host_entry_) >= current.size()
+					|| static_cast<std::size_t>(host_entry_) >= find_rotation_.size()
 					|| std::strcmp(current[host_entry_].map, find_rotation_[host_entry_].map)
 					|| std::strcmp(current[host_entry_].gametype, find_rotation_[host_entry_].gametype)
 					|| !apply_host_rules(host_entry_))
@@ -1457,6 +1510,9 @@ namespace steam_matchmaking
 				}
 				const bool running = running_server();
 				if (!running) suppress_auto_lobby_ = false;
+				// Losing the lobby mid-match keeps that match public; the next one must not be.
+				if (!lobby_.IsValid() && !running && *reinterpret_cast<const int*>(game::game_offset(0x111F45F8)) < 3)
+					game::Dvar_SetFromStringByName("csl_public_match", "0");
 				if (auto_lobby_ && running) { auto_match_started_ = true; host_launch_started_ = 0; }
 				if (auto_lobby_ && !running && auto_match_started_ && !pending_)
 				{
@@ -1486,8 +1542,10 @@ namespace steam_matchmaking
 				}
 				// A deliberate pre-game lobby has no startup deadline. Restart the
 				// deadline while waiting so the host still gets a full minute to load.
+				// A friend's lobby is "stopped" (or not labelled yet) until they pick a map.
+				const std::string host_state = lobby_.IsValid() ? SteamMatchmaking()->GetLobbyData(lobby_, "csl_host_state") : "";
 				if (lobby_.IsValid() && SteamMatchmaking()->GetLobbyOwner(lobby_) != SteamUser()->GetSteamID()
-					&& !std::strcmp(SteamMatchmaking()->GetLobbyData(lobby_, "csl_host_state"), "waiting"))
+					&& host_state != "starting" && host_state != "running")
 				{
 					waiting_game_since_ = GetTickCount64();
 					attempted_ip_ = 0; attempted_port_ = 0;
@@ -1579,7 +1637,11 @@ namespace steam_matchmaking
 				{
 					// Establish the SDR route before starting QoS's five-second query.
 					// One-byte zero messages establish transport only, never enter QoS.
-					if (connection == k_ESteamNetworkingConnectionState_None || connection < 0)
+					// A host that has not seen our membership yet closes the first attempt:
+					// a closed or failed session needs a new hello as well.
+					if (connection == k_ESteamNetworkingConnectionState_None || connection < 0
+						|| connection == k_ESteamNetworkingConnectionState_ClosedByPeer
+						|| connection == k_ESteamNetworkingConnectionState_ProblemDetectedLocally)
 					{
 						const std::uint8_t hello = 0;
 						SteamNetworkingMessages()->SendMessageToUser(remote, &hello, 1,
@@ -1698,7 +1760,8 @@ namespace steam_matchmaking
 					return;
 				}
 				lobby_ = CSteamID(result->m_ulSteamIDLobby);
-				if (leave_requested_) { leave(); return; }
+				// A flag left behind here would cancel or misclassify the next lobby.
+				if (leave_requested_) { auto_create_requested_ = cancelled_auto_create_ = false; leave(); return; }
 				auto_lobby_ = auto_create_requested_; auto_create_requested_ = false;
 				if (cancelled_auto_create_)
 				{ cancelled_auto_create_ = false; leave(); return; }
@@ -1708,6 +1771,8 @@ namespace steam_matchmaking
 					!matchmaking->SetLobbyData(lobby_, "csl_protocol", protocol) ||
 					!matchmaking->SetLobbyData(lobby_, "csl_server_kind", host_kind()) ||
 					!matchmaking->SetLobbyData(lobby_, "csl_game_ready", "0") ||
+					!matchmaking->SetLobbyData(lobby_, "csl_host_id", std::to_string(SteamUser()->GetSteamID().ConvertToUint64()).c_str()) ||
+					!matchmaking->SetLobbyData(lobby_, "csl_host_name", steam_friends::label(SteamFriends()->GetPersonaName()).c_str()) ||
 					!matchmaking->SetLobbyData(lobby_, "name", "Project: Consolation"))
 				{
 					leave();
@@ -1749,8 +1814,10 @@ namespace steam_matchmaking
 			void listed(LobbyMatchList_t* result, const bool failed)
 			{
 				pending_ = false;
-				if (leave_requested_) { browser_pending_ = false; leave(); return; }
-				if (browser_pending_)
+				// Leaving a lobby on the way into the server list must not discard its results.
+				const bool browsing = browser_pending_;
+				if (leave_requested_) { leave(); if (!browsing) return; }
+				if (browsing)
 				{
 					browser_pending_ = false; browser_rows_.clear();
 					if (failed) { console::warn("Server Browser: Steam search failed.\n"); return; }
@@ -1766,7 +1833,8 @@ namespace steam_matchmaking
 					{
 						const auto lobby = mm->GetLobbyByIndex(static_cast<int>(i));
 						if (!browser_eligible(lobby)) continue;
-						const auto row = clean(SteamFriends()->GetFriendPersonaName(mm->GetLobbyOwner(lobby)))
+						const auto* host_name = mm->GetLobbyData(lobby, "csl_host_name");
+						const auto row = clean(host_name && *host_name ? host_name : "Unknown host")
 							+ "|" + clean(mm->GetLobbyData(lobby, "csl_map")) + "|"
 							+ std::to_string(mm->GetNumLobbyMembers(lobby)) + "/" + std::to_string(mm->GetLobbyMemberLimit(lobby))
 							+ "|" + clean(mm->GetLobbyData(lobby, "csl_gametype"));
@@ -1787,15 +1855,17 @@ namespace steam_matchmaking
 					{
 						const auto candidate = SteamMatchmaking()->GetLobbyByIndex(static_cast<int>(i));
 						if (!eligible(candidate)) continue;
-						const auto owner = SteamMatchmaking()->GetLobbyOwner(candidate).ConvertToUint64();
-						const bool running = !std::strcmp(SteamMatchmaking()->GetLobbyData(candidate, "csl_game_ready"), "1");
+						const auto owner = lobby_host(candidate).ConvertToUint64();
+						// A waiting host has finished its own election and will not move, so it
+						// takes precedence like a running match; otherwise both would wait alone.
+						const bool running = !std::strcmp(SteamMatchmaking()->GetLobbyData(candidate, "csl_game_ready"), "1")
+							|| !std::strcmp(SteamMatchmaking()->GetLobbyData(candidate, "csl_host_state"), "waiting");
 						if (prefer_host(running, owner, SteamUser()->GetSteamID().ConvertToUint64(), best_running, best))
 						{ target = candidate; best = owner; best_running = running; }
 					}
 					if (target.IsValid())
 					{
-						SteamMatchmaking()->LeaveLobby(lobby_); lobby_ = CSteamID();
-						auto_lobby_ = auto_match_started_ = false;
+						drop_candidate();
 						join(std::to_string(target.ConvertToUint64()));
 						if (!pending_) finish_find("Could not join the selected Steam host. Please retry.");
 					}
@@ -1837,15 +1907,15 @@ namespace steam_matchmaking
 					return;
 				}
 				lobby_ = CSteamID(result->m_ulSteamIDLobby);
-				if (leave_requested_) { leave(); return; }
+				if (leave_requested_) { cancelled_find_join_ = false; leave(); return; }
 				if (cancelled_find_join_)
 				{
 					cancelled_find_join_ = false; leave(); return;
 				}
-				if (finding_ && find_join && !eligible(lobby_))
+				if (finding_ && find_join && (!eligible(lobby_) || !host_present(lobby_)))
 				{
 					// Leave this stale/full/changed candidate without cancelling the search.
-					SteamMatchmaking()->LeaveLobby(lobby_); lobby_ = CSteamID();
+					drop_candidate();
 					next_candidate(); return;
 				}
 				if (std::strcmp(SteamMatchmaking()->GetLobbyData(lobby_, "csl_product"), product) ||
@@ -1854,6 +1924,10 @@ namespace steam_matchmaking
 					leave();
 					console::error("Steam: incompatible lobby; left without connecting to gameplay.\n");
 					return;
+				}
+				if (!host_present(lobby_))
+				{
+					leave(); find_match_error("The host already left this lobby."); return;
 				}
 				joined_host_ = SteamMatchmaking()->GetLobbyOwner(lobby_);
 				// Guests need the same retained-lobby classification as the creator.
@@ -1960,7 +2034,7 @@ namespace steam_matchmaking
 				const std::string endpoint = p.size() == 3 ? p[2] : "";
 				enqueue([is_public, endpoint](service& s) { s.create(is_public, endpoint); });
 			});
-			command::add("steam_lobby_list", [enqueue]() { enqueue([](service& s) { s.list(); }); });
+			command::add("steam_lobby_list", [enqueue]() { enqueue([](service& s) { s.list_lobbies(); }); });
 			command::add("steam_browser_refresh", [enqueue]() { enqueue([](service& s) { s.browser_refresh(); }); });
 			command::add("steam_browser_filter", [enqueue]() { enqueue([](service& s) { s.browser_filter(); }); });
 			command::add("steam_browser_join", [enqueue](const command::params& p) {

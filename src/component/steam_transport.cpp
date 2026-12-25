@@ -99,6 +99,12 @@ namespace steam_transport
         // Metadata is read by SteamID, not a claimed packet identity. Bind once,
         // reject later edits and collisions (including with the local host).
         identities_.clear();
+        // A lobby outlives its members: once the table is full, forget players who left,
+        // otherwise the 19th different visitor could never connect.
+        if (pinned_.size() >= 18)
+            std::erase_if(pinned_, [&](const auto& p) {
+                return p.steam != self_ && std::find(members_.begin(), members_.end(), p.steam) == members_.end();
+            });
         if (identities.size() > 18) identities.resize(18);
         for (const auto& id : identities)
         {
