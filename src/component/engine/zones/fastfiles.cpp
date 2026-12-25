@@ -1525,6 +1525,28 @@ namespace fastfiles
 			return patch_zones;
 		}
 
+		// The game parses mp/buyableitems.txt once, on the first "precacheweapons" command, and keeps that list
+		// for good. If a menu ran it before the weapon pack linked, the pack's guns are missing from the store.
+		void refresh_weapon_store_items()
+		{
+			constexpr std::size_t item_size = 0x50;
+			constexpr std::size_t max_items = 128;
+
+			auto* const count = reinterpret_cast<int*>(game::game_offset(0x11A76538));
+			const auto stale_count = *count;
+			if (stale_count <= 0)
+			{
+				// Not parsed yet: the game will read the overridden file itself.
+				return;
+			}
+
+			// The parser ORs attachment bits into each record, so old records have to be cleared first.
+			std::memset(reinterpret_cast<void*>(game::game_offset(0x12A87150)), 0, item_size * max_items);
+			*count = 0;
+			reinterpret_cast<int(__cdecl*)()>(game::game_offset(0x102AEB20))();
+			game::Com_Printf(16, "Weapon store items reloaded: %d -> %d\n", stale_count, *count);
+		}
+
 		void load_patch_fastfiles_after_common()
 		{
 			if (!common_fastfiles_seen)
@@ -1544,6 +1566,11 @@ namespace fastfiles
 			print_zone_list("DB_LoadPatchFastFiles", patch_zones.data(), static_cast<int>(patch_zones.size()), patch_sync);
 			game::DB_LoadXAssets.get()(patch_zones.data(), static_cast<int>(patch_zones.size()), patch_sync);
 			game::DB_WaitXAssets.get()();
+
+			if (has_zone(patch_zones.data(), static_cast<int>(patch_zones.size()), "csl_dlc01_wp"))
+			{
+				refresh_weapon_store_items();
+			}
 
 			const auto patch_mp_expected = has_zone(patch_zones.data(), static_cast<int>(patch_zones.size()), "patch_mp");
 			const auto patch_consolation_expected = has_zone(patch_zones.data(), static_cast<int>(patch_zones.size()), "patch_consolation");
