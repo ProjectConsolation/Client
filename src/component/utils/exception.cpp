@@ -5,7 +5,6 @@
 #include <utils/string.hpp>
 #include <utils/thread.hpp>
 #include <utils/flags.hpp>
-#include "version.h"
 
 #include <exception/minidump.hpp>
 #include <filesystem>
