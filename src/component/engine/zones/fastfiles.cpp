@@ -1577,6 +1577,7 @@ namespace fastfiles
 			if (patch_consolation_expected)
 			{
 				gametypes::refresh_ui_gametype_list();
+				gametypes::refresh_ui_map_list();
 			}
 
 			const auto common_consolation_expected = has_zone(patch_zones.data(), static_cast<int>(patch_zones.size()), "common_consolation");
@@ -1590,6 +1591,11 @@ namespace fastfiles
 				game::Com_Printf(16, "^3Submitted patch fastfile(s), but no linked assets were observed yet: %s\n", patch_zone_names.c_str());
 			}
 		}
+	}
+
+	bool is_zone_installed(const std::string& zone_name)
+	{
+		return zone_file_exists(zone_name.c_str());
 	}
 
 	void enum_assets(const game::XAssetType type, const std::function<void(game::XAssetHeader)>& callback, const bool include_override)

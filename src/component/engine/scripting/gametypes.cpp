@@ -5,6 +5,8 @@
 #include "component/engine/console/console.hpp"
 #include "filesystem.hpp"
 #include "gametypes.hpp"
+#include "arena_filter.hpp"
+#include "component/engine/zones/fastfiles.hpp"
 #include "respawn_script.hpp"
 #include "systemlink_progression.hpp"
 #include "ambient_script.hpp"
@@ -374,8 +376,28 @@ namespace gametypes
 				if (name && !_stricmp(name, "mp/jbmaps.arena"))
 				{
 					auto original = db_find_xasset_header_internal_hook.invoke<game::XAssetHeader>(type, name, create_default);
+					// 102CB9C0 is the only reader. It appends after the entries of the previous list, whose
+					// hunk memory may be gone by then, while 102CBA30 reads from the first entry. It loads
+					// the count after this lookup returns, so clearing it here makes every rebuild start fresh.
+					*reinterpret_cast<int*>(game::game_offset(0x113ECF98)) = 0;
 					std::string extra;
-					if (filesystem::read_file("mp/csl_dlc01.arena", &extra) && !extra.empty())
+					// A loose list wins; otherwise use the one bundled in patch_consolation.
+					if (!filesystem::read_file("mp/csl_dlc01.arena", &extra) || extra.empty())
+					{
+						const auto bundled = db_find_xasset_header_internal_hook.invoke<game::XAssetHeader>(
+							type, "consolation/mp/csl_dlc01.arena", 0);
+						if (rawfile_has_data(bundled.rawfile))
+						{
+							extra.assign(bundled.rawfile->buffer, bundled.rawfile->len);
+							while (!extra.empty() && extra.back() == '\0') extra.pop_back();
+						}
+					}
+					// The map files are not part of the client: only list maps this player has.
+					extra = arena_filter::keep_installed(extra, [](const std::string& map)
+					{
+						return fastfiles::is_zone_installed(map) && fastfiles::is_zone_installed(map + "_load");
+					});
+					if (!extra.empty())
 					{
 						const auto* base = original.rawfile;
 						if (rawfile_has_data(base) && extra.size() <= 8192 && extra.find('\0') == std::string::npos)
@@ -1016,6 +1038,21 @@ namespace gametypes
 	void force_refresh_ui_gametype_list()
 	{
 		rebuild_ui_gametype_cache();
+	}
+
+	void refresh_ui_map_list()
+	{
+		// QoS UI_Init 102DD390 builds the map list (102CBA30) before patch_consolation is
+		// linked, so its bundled DLC list is not visible yet. Run the same native builder again.
+		const auto* const map_count = reinterpret_cast<const int*>(game::game_offset(0x113D3770));
+		if (*map_count <= 0)
+		{
+			return; // UI not started yet: it will read the complete list itself.
+		}
+
+		const auto previous = *map_count;
+		reinterpret_cast<unsigned int(__cdecl*)()>(game::game_offset(0x102CBA30))();
+		console::info("maps: list rebuilt, %d -> %d\n", previous, *map_count);
 	}
 
 	void dump_debug_state()
