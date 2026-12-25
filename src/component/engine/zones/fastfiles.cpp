@@ -371,6 +371,8 @@ namespace fastfiles
 			static_assert(sizeof(game::Material) == 104);
 			auto** const asset_pools = reinterpret_cast<void**>(game::game_offset(0x1055EA60));
 			auto* const pool_sizes = reinterpret_cast<unsigned int*>(game::game_offset(0x1055E800));
+			// A pool starts with its free-list head: 4 bytes, or 8 for materials (103DEC90).
+			constexpr std::size_t pool_header_size = 8;
 			auto** const pool_initializers = reinterpret_cast<void**>(game::game_offset(0x1055E898));
 
 			for (const auto& extension : asset_pool_extensions)
@@ -384,7 +386,7 @@ namespace fastfiles
 				}
 
 				asset_pools[type] = utils::memory::get_allocator()->allocate(
-					extension.element_size * extension.extended_size);
+					extension.element_size * extension.extended_size + pool_header_size);
 				pool_sizes[type] = extension.extended_size;
 			}
 		}
