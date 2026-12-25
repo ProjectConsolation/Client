@@ -10,7 +10,8 @@ namespace utils::io
 
 	bool file_exists(const std::string& file)
 	{
-		return std::ifstream(file).good();
+		const auto attributes = GetFileAttributesA(file.data());
+		return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
 	}
 
 	bool write_file(const std::string& file, const std::string& data, const bool append)
@@ -27,8 +28,8 @@ namespace utils::io
 		if (stream.is_open())
 		{
 			stream.write(data.data(), data.size());
-			stream.close();
-			return true;
+			stream.close(); // Also flushes: a full disk only fails here.
+			return stream.good();
 		}
 
 		return false;
@@ -116,24 +117,17 @@ namespace utils::io
 		if (!data) return false;
 		data->clear();
 
-		if (file_exists(file))
-		{
-			std::ifstream stream(file, std::ios::binary);
-			if (!stream.is_open()) return false;
+		std::ifstream stream(file, std::ios::binary | std::ios::ate);
+		if (!stream.is_open()) return false;
 
-			stream.seekg(0, std::ios::end);
-			const std::streamsize size = stream.tellg();
-			stream.seekg(0, std::ios::beg);
+		const std::streamsize size = stream.tellg();
+		if (size < 0) return false;
 
-			if (size > -1)
-			{
-				data->resize(static_cast<uint32_t>(size));
-				stream.read(data->data(), size);
-				stream.close();
-				return true;
-			}
-		}
+		data->resize(static_cast<std::size_t>(size));
+		stream.seekg(0, std::ios::beg);
+		if (stream.read(data->data(), size)) return true;
 
+		data->clear();
 		return false;
 	}
 
@@ -155,17 +149,20 @@ namespace utils::io
 
 	bool create_directory(const std::string& directory)
 	{
-		return std::filesystem::create_directories(directory);
+		std::error_code error;
+		return std::filesystem::create_directories(directory, error);
 	}
 
 	bool directory_exists(const std::string& directory)
 	{
-		return std::filesystem::is_directory(directory);
+		std::error_code error;
+		return std::filesystem::is_directory(directory, error);
 	}
 
 	bool directory_is_empty(const std::string& directory)
 	{
-		return std::filesystem::is_empty(directory);
+		std::error_code error;
+		return std::filesystem::is_empty(directory, error);
 	}
 
 	std::vector<std::string> list_files(const std::string& directory)
@@ -182,7 +179,14 @@ namespace utils::io
 		const std::filesystem::directory_iterator end;
 		while (!error && iterator != end)
 		{
-			files.push_back(iterator->path().generic_string());
+			try
+			{
+				files.push_back(iterator->path().generic_string());
+			}
+			catch (const std::system_error&)
+			{
+				// The name has characters outside the ANSI code page, so no caller could open it.
+			}
 			iterator.increment(error);
 		}
 
