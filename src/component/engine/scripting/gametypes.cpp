@@ -718,12 +718,16 @@ namespace gametypes
 
 			std::memset(entries, 0, GAMETYPE_ENTRY_SIZE * UI_GAMETYPE_MAX);
 			std::memset(alt_entries, 0, GAMETYPE_ENTRY_SIZE * UI_GAMETYPE_MAX);
+			// Like native 102DBBF0, the secondary list starts with an "All" row.
+			copy_ui_gametype_string(alt_entries, 12, "All");
+			constexpr auto max_written = UI_GAMETYPE_MAX - 1;
 
 			auto written_count = 0;
 			auto visible_count = 0;
 			std::vector<std::string> hidden_gametype_ids{};
 			for (const auto& gametype_id : gametype_ids)
 			{
+				if (written_count >= max_written) break;
 				const auto display_file = std::format("{}{}.txt", GAMETYPE_PREFIX, gametype_id);
 				const auto display_data = read_gametype_rawfile(display_file);
 				if (display_data.empty())
@@ -734,7 +738,7 @@ namespace gametypes
 
 				const auto display_name = parse_gametype_display_name(display_data, gametype_id);
 				auto* const entry = entries + (written_count * GAMETYPE_ENTRY_SIZE);
-				auto* const alt_entry = alt_entries + (written_count * GAMETYPE_ENTRY_SIZE);
+				auto* const alt_entry = alt_entries + ((written_count + 1) * GAMETYPE_ENTRY_SIZE);
 
 				copy_ui_gametype_string(entry, 12, gametype_id);
 				copy_ui_gametype_string(entry + 0x0C, GAMETYPE_ENTRY_SIZE - 0x0C, display_name);
@@ -746,13 +750,13 @@ namespace gametypes
 
 			for (const auto& gametype_id : hidden_gametype_ids)
 			{
-				if (written_count >= UI_GAMETYPE_MAX)
+				if (written_count >= max_written)
 				{
 					break;
 				}
 
 				auto* const entry = entries + (written_count * GAMETYPE_ENTRY_SIZE);
-				auto* const alt_entry = alt_entries + (written_count * GAMETYPE_ENTRY_SIZE);
+				auto* const alt_entry = alt_entries + ((written_count + 1) * GAMETYPE_ENTRY_SIZE);
 
 				copy_ui_gametype_string(entry, 12, gametype_id);
 				copy_ui_gametype_string(entry + 0x0C, GAMETYPE_ENTRY_SIZE - 0x0C, gametype_id);
@@ -762,7 +766,7 @@ namespace gametypes
 			}
 
 			*count = written_count;
-			*alt_count = written_count;
+			*alt_count = written_count + 1;
 			ui_gametype_list_refreshed = true;
 			console::info("gametypes: refreshed UI gametype lists with %i visible entries, %i total entries\n", visible_count, written_count);
 		}
