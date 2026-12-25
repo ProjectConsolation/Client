@@ -141,7 +141,7 @@ namespace exception
 
         void show_crash_dialog()
         {
-            utils::thread::suspend_other_threads();
+            // Other threads keep running: a suspended one may own a lock MessageBox needs.
             ClipCursor(nullptr);
             for (int i = 0; i < 64 && ShowCursor(TRUE) < 0; ++i) {}
 
