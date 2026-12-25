@@ -17,12 +17,18 @@ namespace score_popup
 		constexpr std::uint64_t fade_ms = 750;
 		constexpr std::uint64_t pulse_in_ms = 150;
 		constexpr std::uint64_t pulse_out_ms = 250;
+		// The kill and its XP arrive as separate stat updates, in either order.
+		constexpr std::uint64_t kill_window_ms = 250;
 		constexpr float max_alpha = 0.85f;
 
 		game::dvar_s* ui_score_popup{};
 		bool tracking{};
 		int last_xp{};
+		int last_kills{};
+		int pending{};
 		int total{};
+		std::uint64_t pending_at{};
+		std::uint64_t killed_at{};
 		std::uint64_t shown_at{};
 
 		template <typename T>
@@ -33,14 +39,20 @@ namespace score_popup
 
 		// The server sends every statAdd to its owner immediately (CG server command 'M',
 		// 1028C860 -> 102402D0), so the local copy of RANKXP follows the match live.
-		bool read_rank_xp(int& xp)
+		bool read_stats(int& xp, int& kills)
 		{
 			if (read<int>(0x111F45F8) != 10 || !read<std::uint8_t>(0x116101C8)) return false;
-			// Fifth playerStatsTable mapping, also used for the leaderboard upload.
-			const auto index = read<unsigned>(0x11634E08 + 4 * sizeof(unsigned));
-			if (index < 2000 || index >= 3498) return false;
-			xp = read<int>(0x1160A844 + index * sizeof(int));
-			return true;
+			// playerStatsTable mappings (names at 10554AB0): 0 is KILLS, 4 is RANKXP.
+			const auto read_stat = [](const unsigned mapping, int& value)
+			{
+				const auto index = read<unsigned>(0x11634E08 + mapping * sizeof(unsigned));
+				if (index >= 3498) return false;
+				// Stats below 2000 are bytes, the rest are integers.
+				value = index < 2000 ? read<std::uint8_t>(0x1160BFB4 + index)
+					: read<int>(0x1160A844 + index * sizeof(int));
+				return true;
+			};
+			return read_stat(4, xp) && read_stat(0, kills);
 		}
 
 		void draw_text(const char* text, game::Font_s* font, const float x, const float y,
@@ -55,9 +67,12 @@ namespace score_popup
 		void draw()
 		{
 			int xp{};
-			if (!read_rank_xp(xp))
+			int kills{};
+			if (!read_stats(xp, kills))
 			{
 				tracking = false;
+				pending = 0;
+				killed_at = 0;
 				total = 0;
 				return;
 			}
@@ -67,9 +82,24 @@ namespace score_popup
 			{
 				tracking = true;
 				last_xp = xp;
+				last_kills = kills;
 			}
-			const auto gained = xp - last_xp;
+			if (xp > last_xp)
+			{
+				pending = now - pending_at <= kill_window_ms ? pending + xp - last_xp : xp - last_xp;
+				pending_at = now;
+			}
+			if (kills > last_kills) killed_at = now;
 			last_xp = xp;
+			last_kills = kills;
+
+			// Assists, objectives and match bonuses also give XP, but only kills are shown.
+			int gained{};
+			if (pending && killed_at && now - killed_at <= kill_window_ms && now - pending_at <= kill_window_ms)
+			{
+				gained = pending;
+				pending = 0;
+			}
 			if (total && now - shown_at >= hold_ms + fade_ms) total = 0;
 			if (gained > 0)
 			{
@@ -117,7 +147,7 @@ namespace score_popup
 			scheduler::once([]()
 				{
 					ui_score_popup = dvars::Dvar_RegisterBool("ui_scorePopup", true,
-						"Show the XP you earn in public matches", game::dvar_flags::saved);
+						"Show the XP you earn for kills in public matches", game::dvar_flags::saved);
 				}, scheduler::pipeline::main);
 			scheduler::loop(draw, scheduler::pipeline::renderer);
 		}
