@@ -731,6 +731,10 @@ namespace fastfiles
 			{
 				return static_cast<char>(std::tolower(c));
 			});
+			// The game, client and working folders are normally the same one. A missing
+			// zone (most maps have no companion) would walk the whole tree three times.
+			std::vector<std::filesystem::path> searched;
+			const auto wanted = std::filesystem::path(zone_file_name).filename().native();
 
 			return name.find(".gfx") != std::string::npos
 				|| name.find(".swf") != std::string::npos
@@ -740,6 +744,7 @@ namespace fastfiles
 				|| name.find("cmsharedplatform") != std::string::npos
 				|| name.find("gfxfontlib") != std::string::npos
 				|| name.find("pcsharedlibrary") != std::string::npos
+				searched.push_back(root);
 				|| name.find("cmsharedlibrary") != std::string::npos;
 		}
 
@@ -773,7 +778,9 @@ namespace fastfiles
 			for (const auto& root : zone_lookup_roots())
 			{
 				std::error_code ec{};
-				if (!std::filesystem::exists(root, ec))
+				if (!std::filesystem::exists(root, ec)
+					|| std::any_of(searched.begin(), searched.end(), [&](const auto& other)
+						{ std::error_code error{}; return std::filesystem::equivalent(root, other, error); }))
 				{
 					continue;
 				}
@@ -791,8 +798,8 @@ namespace fastfiles
 						continue;
 					}
 
-					const auto filename = it->path().filename().string();
-					if (_stricmp(filename.c_str(), zone_file_name.c_str()) == 0)
+					// Compare wide names: string() throws on names outside the ANSI code page.
+					if (_wcsicmp(it->path().filename().c_str(), wanted.c_str()) == 0)
 					{
 						return it->path();
 					}
