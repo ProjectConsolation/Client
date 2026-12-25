@@ -33,6 +33,7 @@ namespace console
 		std::mutex log_mutex;
 		bool log_initialized = false;
 		std::string log_path;
+		HANDLE log_file = INVALID_HANDLE_VALUE;
 		thread_local bool skip_dispatch_log = false;
 
 		std::vector<std::filesystem::path> get_log_paths()
@@ -81,17 +82,32 @@ namespace console
 				}
 
 				utils::io::write_file(log_path, utils::string::va("console: logging to %s\n", log_path.c_str()), true);
+
+				// Kept open until the process ends. Reopening the file for every line stalled
+				// the main thread whenever a menu saved the profile and printed its contents.
+				// WriteFile is unbuffered, so the log is still complete after a crash.
+				log_file = CreateFileA(log_path.c_str(), FILE_APPEND_DATA,
+					FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS,
+					FILE_ATTRIBUTE_NORMAL, nullptr);
 			}
 
-			if (log_path.empty())
+			if (log_file == INVALID_HANDLE_VALUE)
 			{
 				return;
 			}
 
-			utils::io::write_file(log_path, message, true);
+			const auto write = [](const std::string& text)
+			{
+				DWORD written{};
+				WriteFile(log_file, text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
+			};
 			if (message.empty() || message.back() != '\n')
 			{
-				utils::io::write_file(log_path, "\n", true);
+				write(message + "\n");
+			}
+			else
+			{
+				write(message);
 			}
 		}
 
