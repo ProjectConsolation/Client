@@ -40,13 +40,7 @@ namespace fastfiles
 		utils::hook::detour cm_world_init_hook;
 		utils::hook::detour sv_game_init_hook;
 		utils::hook::detour reflection_probe_nearest_hook;
-		utils::hook::detour renderer_cell_job_hook;
-		volatile LONG renderer_cell_jobs = 0;
-		volatile LONG renderer_bulk_surface_marks = 0;
-		volatile LONG renderer_leaf_surface_lists = 0;
-		volatile LONG renderer_last_surface_enabled = 0;
-		volatile LONG renderer_last_cell = 0;
-		volatile LONG renderer_last_view = 0;
+		utils::hook::detour bind_image_hook;
 		void* db_create_default_asset_original = nullptr;
 		void* cm_load_map_original = nullptr;
 		void* db_load_xasset_original = nullptr;
@@ -61,6 +55,10 @@ namespace fastfiles
 		std::uintptr_t renderer_reflection_probe_skip = 0;
 		std::uintptr_t renderer_reflection_probe_secondary_continue = 0;
 		std::uintptr_t renderer_reflection_probe_secondary_skip = 0;
+		std::uintptr_t reflection_probe_table_continue = 0;
+		void* bind_image_original = nullptr;
+		// One empty 16-byte record for every 8-bit probe index.
+		unsigned char missing_reflection_probes[256 * 16]{};
 		std::uintptr_t gfx_world_pointer_address = 0;
 		std::uintptr_t reflection_probe_table_pointer_address = 0;
 		std::uintptr_t cg_initialized_address = 0;
@@ -371,10 +369,10 @@ namespace fastfiles
 			static_assert(sizeof(game::Material) == 104);
 			auto** const asset_pools = reinterpret_cast<void**>(game::game_offset(0x1055EA60));
 			auto* const pool_sizes = reinterpret_cast<unsigned int*>(game::game_offset(0x1055E800));
-			// A pool starts with its free-list head: 4 bytes, or 8 for materials (103DEC90).
-			constexpr std::size_t pool_header_size = 8;
 			auto** const pool_initializers = reinterpret_cast<void**>(game::game_offset(0x1055E898));
 
+			// A pool starts with its free-list head: 4 bytes, or 8 for materials (103DEC90).
+			constexpr std::size_t pool_header_size = 8;
 			for (const auto& extension : asset_pool_extensions)
 			{
 				const auto type = static_cast<unsigned int>(extension.type);
@@ -436,40 +434,6 @@ namespace fastfiles
 			}
 		}
 
-		// Temporary QoS PC 1.1 visibility probe; remove after converted world
-		// submission is verified. Preserve the native thiscall and job contents.
-		int __fastcall renderer_cell_job_stub(unsigned char* const job, void*)
-		{
-			InterlockedIncrement(&renderer_cell_jobs);
-			InterlockedExchange(&renderer_last_surface_enabled, job[12]);
-			InterlockedExchange(&renderer_last_cell,
-				static_cast<LONG>(*reinterpret_cast<const std::uintptr_t*>(job)));
-			InterlockedExchange(&renderer_last_view,
-				static_cast<LONG>(*reinterpret_cast<const unsigned short*>(job + 10)));
-			const auto original = reinterpret_cast<int(__thiscall*)(unsigned char*)>(
-				renderer_cell_job_hook.get_original());
-			return original(job);
-		}
-
-		void report_renderer_visibility_jobs()
-		{
-			static unsigned int samples = 0;
-			if (samples >= 10 || !cg_initialized_address
-				|| !*reinterpret_cast<const int*>(cg_initialized_address))
-			{
-				return;
-			}
-			++samples;
-			game::Com_Printf(16,
-				"^5[world-visibility] cellJobs=%ld bulkMarks=%ld leafLists=%ld lastCell=0x%08X view=%ld surfacesEnabled=%ld\n",
-				InterlockedCompareExchange(&renderer_cell_jobs, 0, 0),
-				InterlockedCompareExchange(&renderer_bulk_surface_marks, 0, 0),
-				InterlockedCompareExchange(&renderer_leaf_surface_lists, 0, 0),
-				static_cast<unsigned int>(InterlockedCompareExchange(&renderer_last_cell, 0, 0)),
-				InterlockedCompareExchange(&renderer_last_view, 0, 0),
-				InterlockedCompareExchange(&renderer_last_surface_enabled, 0, 0));
-		}
-
 		__declspec(naked) void renderer_surface_list_guard_stub()
 		{
 			__asm
@@ -478,9 +442,6 @@ namespace fastfiles
 				// after its TLS list has been released during a Xenon map teardown.
 				// During an active converted map, use the serialized GfxWorld DPVS
 				// remap table when the PC-only TLS alias was never initialized.
-				pushfd
-				lock inc dword ptr[renderer_leaf_surface_lists]
-				popfd
 				mov edx, dword ptr[edi + 1Ch]
 				mov eax, dword ptr[eax + 20h]
 				test eax, eax
@@ -731,10 +692,6 @@ namespace fastfiles
 			{
 				return static_cast<char>(std::tolower(c));
 			});
-			// The game, client and working folders are normally the same one. A missing
-			// zone (most maps have no companion) would walk the whole tree three times.
-			std::vector<std::filesystem::path> searched;
-			const auto wanted = std::filesystem::path(zone_file_name).filename().native();
 
 			return name.find(".gfx") != std::string::npos
 				|| name.find(".swf") != std::string::npos
@@ -744,7 +701,6 @@ namespace fastfiles
 				|| name.find("cmsharedplatform") != std::string::npos
 				|| name.find("gfxfontlib") != std::string::npos
 				|| name.find("pcsharedlibrary") != std::string::npos
-				searched.push_back(root);
 				|| name.find("cmsharedlibrary") != std::string::npos;
 		}
 
@@ -775,6 +731,10 @@ namespace fastfiles
 
 		std::optional<std::filesystem::path> find_zone_file(const std::string& zone_file_name)
 		{
+			// The game, client and working folders are normally the same one. A missing
+			// zone (most maps have no companion) would walk the whole tree three times.
+			std::vector<std::filesystem::path> searched;
+			const auto wanted = std::filesystem::path(zone_file_name).filename().native();
 			for (const auto& root : zone_lookup_roots())
 			{
 				std::error_code ec{};
@@ -784,6 +744,7 @@ namespace fastfiles
 				{
 					continue;
 				}
+				searched.push_back(root);
 
 				const auto direct_path = root / zone_file_name;
 				if (std::filesystem::exists(direct_path, ec))
@@ -1274,6 +1235,39 @@ namespace fastfiles
 			return zones[zone_index].flags;
 		}
 
+		// QoS PC 1.1 103B3AFC caches GfxWorld+0x10C each frame for nine lookups, and
+		// only two of them are guarded below. Reduced worlds have no table: dump
+		// 35684 read null + 0xC at 1037F03A on Ice Hotel. Give the rest empty records.
+		__declspec(naked) void reflection_probe_table_stub()
+		{
+			__asm
+			{
+				push edx
+				test ecx, ecx
+				jnz store_table
+				lea ecx, missing_reflection_probes
+			store_table:
+				mov edx, dword ptr[reflection_probe_table_pointer_address]
+				mov dword ptr[edx], ecx
+				pop edx
+				jmp dword ptr[reflection_probe_table_continue]
+			}
+		}
+
+		// 10385910 binds an image to a sampler: ESI = sampler, cdecl (state, sampler
+		// flags, image). It reads image+4 unchecked, so keep the old binding instead.
+		__declspec(naked) void bind_image_stub()
+		{
+			__asm
+			{
+				cmp dword ptr[esp + 0Ch], 0
+				je no_image
+				jmp dword ptr[bind_image_original]
+			no_image:
+				ret
+			}
+		}
+
 		__declspec(naked) void renderer_reflection_probe_stub()
 		{
 			__asm
@@ -1332,9 +1326,6 @@ namespace fastfiles
 		{
 			__asm
 			{
-				pushfd
-				lock inc dword ptr[renderer_bulk_surface_marks]
-				popfd
 				// QoS PC 1.1 normally remaps the GfxAabbTree's contiguous surface
 				// range through a PC-only uint16 list in TLS. Reduced Xenon worlds
 				// do not serialize that list. A low address here is the null base plus
@@ -1627,10 +1618,6 @@ namespace fastfiles
 			gfx_world_pointer_address = game::game_offset(0x10C4A354);
 			reflection_probe_table_pointer_address = game::game_offset(0x10E29B3C);
 			cg_initialized_address = game::game_offset(0x129FE8E4);
-			// PC sub_103ABCF0 dispatches this job to sub_1036E8B0 with
-			// its pointer in ECX; byte +12 enables surface visibility marking.
-			renderer_cell_job_hook.create(game::game_offset(0x1036E8B0), renderer_cell_job_stub);
-			scheduler::loop(report_renderer_visibility_jobs, scheduler::main, 2000ms);
 			// sub_103A4840 assumes every cell probe index has a matching world
 			// origin array. Generated reduced worlds do not serialize that PC-only
 			// array yet, so preserve native lookup only when the array exists.
@@ -1651,6 +1638,12 @@ namespace fastfiles
 			renderer_reflection_probe_secondary_skip = game::game_offset(0x10380629);
 			utils::hook::nop(game::game_offset(0x103805FB), 22);
 			utils::hook::jump(game::game_offset(0x103805FB), renderer_reflection_probe_secondary_stub);
+			const auto probe_table_store = game::game_offset(0x103B3AFC);
+			reflection_probe_table_continue = game::game_offset(0x103B3B02);
+			utils::hook::nop(probe_table_store, 6);
+			utils::hook::jump(probe_table_store, reflection_probe_table_stub);
+			bind_image_hook.create(game::game_offset(0x10385910), bind_image_stub);
+			bind_image_original = bind_image_hook.get_original();
 			// Exit-time dump: 0x103678C9 read 0x13BC through a missing Xenon-world
 			// surface-remap table. Reuse the tree's contiguous firstSurface index.
 			renderer_surface_remap_continue = game::game_offset(0x103678CD);
