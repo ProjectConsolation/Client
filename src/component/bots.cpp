@@ -25,7 +25,9 @@ namespace bots
 		constexpr int CLIENT_LAST_USERCMD_OFF = 0x20E5C; // QoS 102EF480 copies the usercmd here
 		constexpr int CLIENT_USERINFO_OFF = 1604;
 		constexpr int SNAPINFO_STRIDE = 13504;
-		constexpr int SNAPINFO_DEAD_OFF = 0x3228;
+		// gclient_s session state: 0 = playing, 1 = dead, 2 = spectator, 3 = intermission.
+		// 0x3228 is archivetime in the QoS client field table (104B1D70).
+		constexpr int SNAPINFO_SESSIONSTATE_OFF = 0x321C;
 		constexpr int CONTENTS_SOLID_SHOT = 41969713;
 		constexpr int ENTITYNUM_NONE = 1023;
 		constexpr float IW_RAD_TO_ANGLE = 10430.378f;
@@ -125,7 +127,7 @@ namespace bots
 			}
 
 			return *reinterpret_cast<int*>(
-				snap + static_cast<std::uintptr_t>(idx) * SNAPINFO_STRIDE + SNAPINFO_DEAD_OFF
+				snap + static_cast<std::uintptr_t>(idx) * SNAPINFO_STRIDE + SNAPINFO_SESSIONSTATE_OFF
 			) != 0;
 		}
 
