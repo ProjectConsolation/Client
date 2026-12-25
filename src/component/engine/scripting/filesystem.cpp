@@ -265,6 +265,19 @@ namespace filesystem
 			game::Com_Printf(channel, "execing %s from disk\n", requested_path ? requested_path : "<null>");
 		}
 
+		// QoS Cbuf_InsertText (103F50E0): local client in EAX, text on the stack.
+		void insert_command_text(const char* text)
+		{
+			const auto target = game::game_offset(0x103F50E0);
+			__asm
+			{
+				push text
+				xor eax, eax
+				call target
+				add esp, 4
+			}
+		}
+
 		char exec_stub()
 		{
 			const auto nesting = *game::command_id;
@@ -300,7 +313,9 @@ namespace filesystem
 				script_data.push_back('\n');
 			}
 
-			game::Cbuf_AddText(0, script_data.c_str());
+			// Run the file before whatever follows the exec, as the native command does.
+			// Appended, "exec server.cfg; map mp_x" started the map before its settings.
+			insert_command_text(script_data.c_str());
 			return 1;
 		}
 	}
