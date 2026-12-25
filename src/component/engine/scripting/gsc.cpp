@@ -554,80 +554,38 @@ namespace gsc
 			static thread_local char buffer[0x1000];
 
 			const auto count = vsnprintf_s(buffer, _TRUNCATE, message, *ap);
-			if (count < 0)
-			{
-				return {};
-			}
-
-			return { buffer, static_cast<size_t>(count) };
+			// -1 means the text was cut to fit; keep what there is of the error.
+			return count < 0 ? std::string(buffer) : std::string(buffer, static_cast<size_t>(count));
 		}
 
-		void Scr_PrintSourcePos(const char* a2, const char* a3, unsigned int a4)
+		// The compiler splits the source buffer into one string per line.
+		void Scr_PrintSourcePos(const char* file, const char* source, const unsigned int offset)
 		{
-			const char* v4{}; // r30
-			const char* v7{}; // r27
-			int v8{}; // r31
-			unsigned int i; // ctr
-			signed int v10{}; // r3
-			char* v11; // r5
-			signed int v12; // ctr
-			char v13; // r0
-			int v14; // r0
-			const char* v15; // r5
-			const char* v16; // r3
-			const char* v17; // r3
-			int j; // r27
-			char v20[1028]{}; // [sp+8h] [-418h] BYREF
-
-			if (a3)
+			if (!file) file = "<unknown>";
+			const auto* const savegame = *reinterpret_cast<int*>(game::game_offset(0x11738478)) ? " (savegame)" : "";
+			if (!source)
 			{
-				v7 = a3;
-				v8 = 0;
-				for (i = a4; i; --i)
-				{
-					if (!*a3)
-					{
-						v7 = a3 + 1;
-						++v8;
-					}
-					++a3;
-				}
-				v4 = (const char*)(a3 - v7);
+				console::error("(file '%s'%s)\n", file, savegame);
+				return;
 			}
 
-			v10 = strlen(v7);
-			if (v10 >= 1024)
-				v10 = 1023;
-
-			v11 = v20;
-			v12 = v10;
-			if (v10 > 0)
+			const char* start = source;
+			auto line = 1;
+			for (unsigned int i = 0; i < offset; ++i)
 			{
-				do
-				{
-					v13 = 32;
-					if (*v7 != 9)
-						v13 = *v7;
-					*v11++ = v13;
-					++v7;
-					--v12;
-				} while (v12);
+				if (source[i]) continue;
+				start = source + i + 1;
+				++line;
 			}
-			if (v20[v10 - 1] == 13)
-				v20[v10 - 1] = 0;
 
-			v14 = *reinterpret_cast<int*>(game::game_offset(0x11738478)); //saveGame
-			v20[v10] = 0;
-			v15 = (const char*)"";
-			if (v14)
-				v15 = " (savegame)";
+			std::string text(start, strnlen(start, 1023));
+			std::replace(text.begin(), text.end(), '\t', ' ');
+			if (!text.empty() && text.back() == '\r') text.pop_back();
+			const auto column = std::min(static_cast<std::size_t>(source + offset - start), text.size());
 
-			v16 = (const char*)utils::string::va("(file '%s'%s, line %d)\n", a2, v15, v8 + 1);
-			console::error("%s\n", v16);
-			v17 = (const char*)utils::string::va("%s\n", v20);
-			console::error("%s\n", v17);
-			for (j = 0; j < (int)v4; ++j)
-				console::error(" ");
+			console::error("(file '%s'%s, line %d)\n", file, savegame, line);
+			console::error("%s\n", text.c_str());
+			console::error("%s^\n", std::string(column, ' ').c_str());
 		}
 
 		utils::hook::detour compile_error_hook;
