@@ -4,6 +4,8 @@
 #include "component/engine/console/console.hpp"
 #include "component/engine/console/command.hpp"
 #include "component/engine/patches/xlive.hpp"
+#include "component/engine/scripting/playlist_filter.hpp"
+#include "component/engine/zones/fastfiles.hpp"
 #include "camera_validation.hpp"
 #include "traversal_camera_policy.hpp"
 #include "ui_directive_abi.hpp"
@@ -2090,7 +2092,15 @@ namespace patches
 				console::info("playlists: waiting for bundled consolation/playlists.info; not reporting ready\n");
 				return 0;
 			}
-			reinterpret_cast<void(__cdecl*)(const char*)>(game::game_offset(0x102E1D60))(file->buffer);
+			// The DLC maps are optional: do not offer playlists the player cannot load.
+			std::string text(file->buffer, file->len);
+			text.resize(std::min(text.find('\0'), text.size()));
+			text = playlist_filter::keep_available(text, [](const std::string& map)
+			{
+				const bool optional = map == "mp_bags" || map == "mp_canals" || map == "mp_cistern" || map == "mp_dam";
+				return !optional || (fastfiles::is_zone_installed(map) && fastfiles::is_zone_installed(map + "_load"));
+			});
+			reinterpret_cast<void(__cdecl*)(const char*)>(game::game_offset(0x102E1D60))(text.c_str());
 			const auto count = reinterpret_cast<int(__cdecl*)()>(game::game_offset(0x102E1800))();
 			if (count <= 0 || count > 32) return 0;
 			auto* selection = reinterpret_cast<int*>(game::game_offset(0x115FB3DC));

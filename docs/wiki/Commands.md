@@ -119,8 +119,8 @@ including their localized text and weighted map rotations. Stock modes and Gun
 Game set `scr_player_respawndelay` to zero. CTF definitions, if present in the
 source, retain their existing delay; CTF is absent from the current retail dump.
 Playlist 10 adds Gun Game (`gg`) on Conflict's stock rotation. Playlist 11 is
-`[DEV] Shipment 24/7`, rotating Gun Game and Conflict exclusively
-on `mp_shipment`. It is selectable but excluded from random Quick Match.
+`Camille Moshpit`, rotating all eight modes on the Camille Pack maps. It is
+selectable but excluded from random Quick Match.
 
 `tools/package_playlists.py` adapts an original dump without transcoding its
 localized bytes, preserves existing patch rawfiles, and bundles the playlist
@@ -363,8 +363,8 @@ Normal round completion retains the Steam lobby; Back/Leave Lobby explicitly lea
 a hosted game through other menus or a map command also creates a public Steam
 lobby automatically. The manual `steam_lobby_create` command remains a diagnostic
 operation and does not itself launch a server.
-Gun Game matches `gg` entries; `[DEV] Shipment 24/7` accepts only
-`mp_shipment/gg` and `mp_shipment/dm`. Hosts publish their current map/mode.
+Gun Game matches `gg` entries; `Camille Moshpit` accepts any
+mode on the four Camille Pack maps. Hosts publish their current map/mode.
 Search/reservation requests are bounded to 20 seconds and preserve cancellation
 across late Steam join/create callbacks. Reserved starting hosts are discoverable;
 joining peers remain in deliberately waiting lobbies without a startup timeout.
@@ -903,11 +903,10 @@ first column is labelled **Server Hostname**, not Gamertag.
 The online playlist picker fits 14 entries in its original list area without a
 scrollbar. Up/Down navigates all entries; Left/Right or Page Up/Down jumps by 14.
 Rows are never enlarged beyond their authored size and remain above the footer.
-The four opt-in `[DEV] Bags/Canals/Cistern/Dam 24/7` playlists use Conflict (`dm`).
-`[DEV] Camille DLC Moshpit` rotates all four maps across Conflict, Team Conflict,
+`Camille Moshpit` rotates all four maps across Conflict, Team Conflict,
 Bond Versus, Bond Evasion, Golden Gun, Territory Control, Classic, and Gun Game.
-These development playlists are excluded from automatic Quick Match and require
-the corresponding DLC map files to be installed.
+It is excluded from automatic Quick Match. Entries for DLC maps that are not
+installed are skipped, and the playlist is hidden when none of them are.
 
 With the local XLive shim installed, offline mode retains QoS's native `mpdata` loading and session-end saving through the shim's local title storage. The System Link script adaptation permits the existing money award/read path; other ranked-only statistics remain ranked-only. It does not create an online leaderboard service or bypass Store purchase rules.
 

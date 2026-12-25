@@ -191,9 +191,9 @@ leave/rejoin the Steam lobby to retry. Do not host a match on the joining PC.
 PLAYLISTS AND GAMEPLAY
 Open Play Online / Find Match. Look for the log:
   playlists: parsed 11 native playlists from local asset
-The playlist selector should include Gun Game and [DEV] Shipment 24/7.
-The latter has only equally weighted mp_shipment/gg and mp_shipment/dm entries;
-it is excluded from automatic Quick Match. Stock playlists 1-9 are preserved.
+The playlist selector should include Gun Game and Camille Moshpit.
+The latter plays all eight modes on the Camille Pack maps and is hidden (10
+playlists) when none of those maps are installed; it is excluded from automatic Quick Match. Stock playlists 1-9 are preserved.
 The updated playlists.info and Gun Game script are embedded in patch_consolation.ff.
 
 FIND MATCH TEST (both PCs must run the rebuilt client)
@@ -202,8 +202,8 @@ FIND MATCH TEST (both PCs must run the rebuilt client)
    steam_match_start launches it, or sv_autostart 1 enables automatic startup.
 2. Friend: leave any existing Steam lobby, then Play Online / Find Match.
 3. Select a playlist compatible with the host's current map and game mode.
-   Gun Game requires gg on one of its maps. [DEV] Shipment 24/7 requires
-   mp_shipment with gg or dm; tdm or another map must NOT match that playlist.
+   Gun Game requires gg on one of its maps. Camille Moshpit requires
+   one of the Camille Pack maps; any other map must NOT match that playlist.
 4. Expect "Steam Find Match: searching for running hosts in ...", then
    "joining QoS host ... via validated session query" and map loading.
 5. Repeat with an incompatible map/mode: it must NOT join that host. Expect
