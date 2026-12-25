@@ -2646,9 +2646,8 @@ namespace game_console
 
 			scheduler::on_shutdown([]()
 				{
-					component_ready = false;
-					hooks_installed = false;
-					console_print_hook_installed = false;
+					// This runs on every map change. The engine hooks stay in place;
+					// rebuilding them mid-session frees trampolines still in use.
 					set_overlay_active(false);
 					key_was_down.fill(false);
 					key_next_repeat_time.fill(0);
