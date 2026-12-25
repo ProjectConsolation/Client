@@ -98,14 +98,14 @@ namespace score_popup
 			else if (age < pulse_in_ms + pulse_out_ms)
 				pulse += 1.0f - static_cast<float>(age - pulse_in_ms) / static_cast<float>(pulse_out_ms);
 
-			// Centered 60 units (of 480) above the middle, growing around its own center.
+			// Centered 42 units (of 480) above the middle, a little below CoD4's 60, growing around its own center.
 			const auto height = static_cast<float>(rect.bottom);
 			const auto scale = height * (24.0f / 480.0f) * pulse / static_cast<float>(font->pixelHeight);
 			char text[32]{};
 			std::snprintf(text, sizeof(text), "+%d", total);
 			const auto width = static_cast<float>(game::R_TextWidth(text, 0x7FFFFFFF, font)) * scale;
 			draw_text(text, font, (static_cast<float>(rect.right) - width) * 0.5f,
-				height * (0.5f - 60.0f / 480.0f) + static_cast<float>(font->pixelHeight) * scale * 0.5f, scale, alpha);
+				height * (0.5f - 42.0f / 480.0f) + static_cast<float>(font->pixelHeight) * scale * 0.5f, scale, alpha);
 		}
 	}
 
