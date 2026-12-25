@@ -3,6 +3,7 @@
 
 #include "scheduler.hpp"
 #include "quit_boundary.hpp"
+#include "quit_watchdog.hpp"
 #include "game/game.hpp"
 
 #include <utils/hook.hpp>
@@ -104,6 +105,7 @@ namespace scheduler
 		quit_boundary pending_quit;
 		utils::hook::detour quit_command_hook;
 		utils::hook::detour outer_frame_hook;
+		utils::hook::detour sys_quit_hook;
 		void* outer_frame_original = nullptr;
 
 		void stop_async_scheduler()
@@ -113,6 +115,20 @@ namespace scheduler
 			if (!scheduler_thread) return;
 			if (scheduler_thread->joinable()) scheduler_thread->join();
 			delete scheduler_thread;
+		}
+
+		// QoS PC 1.1 Sys_Quit (102453F0), only called at the end of quit (103F874E).
+		// Client and server are shut down here, but dvars and the Sys critical
+		// sections still exist: the last moment component cleanup may use the engine.
+		// The CRT exit callback is too late. It enters critical sections Sys_Quit has
+		// deleted, and calls Steam after Windows has stopped its threads.
+		void sys_quit_stub()
+		{
+			quit_watchdog::stage = "component cleanup";
+			component_loader::pre_destroy();
+			quit_watchdog::stage = "native Sys_Quit";
+			sys_quit_hook.invoke<void>();
+			quit_watchdog::stage = "process exit";
 		}
 
 		int quit_command_stub()
@@ -127,7 +143,9 @@ namespace scheduler
 			{
 				// Stop engine-using async callbacks before native shutdown deletes
 				// the dvar hash table and all Sys critical sections.
+				quit_watchdog::start();
 				stop_async_scheduler();
+				quit_watchdog::stage = "native quit";
 				quit_command_hook.invoke<int>();
 			}
 			return pending_quit.stopped();
@@ -318,6 +336,7 @@ namespace scheduler
 			// Unlike IW3's exit(0), QoS returns; never resume its current frame.
 			// Keep this adapter until native quit/frame ownership is replaced.
 			quit_command_hook.create(game::game_offset(0x103F8660), quit_command_stub);
+			sys_quit_hook.create(game::game_offset(0x102453F0), sys_quit_stub);
 			outer_frame_hook.create(game::game_offset(0x103F9740), outer_frame_stub);
 			outer_frame_original = outer_frame_hook.get_original();
 			// QoS PC 1.1 Con_DrawConsole synchronizes at 10311F77, builds the
