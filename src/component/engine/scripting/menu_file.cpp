@@ -1753,11 +1753,22 @@ namespace menu_file
 		void scan_search_paths()
 		{
 			std::unordered_set<std::string> visited;
+			// The search paths overlap ("." holds the others). Never walk a folder twice.
+			std::vector<std::filesystem::path> scanned;
+			const auto already_scanned = [&scanned](const std::filesystem::path& folder)
+			{
+				return std::any_of(scanned.begin(), scanned.end(), [&](const auto& other)
+				{
+					std::error_code compare_error{};
+					return !_wcsicmp(folder.filename().c_str(), other.filename().c_str())
+						&& std::filesystem::equivalent(folder, other, compare_error);
+				});
+			};
 			for (const auto& search_path : filesystem::get_search_paths())
 			{
 				std::error_code error{};
-				const std::filesystem::path root(search_path);
-				if (!std::filesystem::exists(root, error) || error)
+				const auto root = std::filesystem::weakly_canonical(search_path, error);
+				if (error || !std::filesystem::exists(root, error) || error || already_scanned(root))
 				{
 					continue;
 				}
@@ -1767,18 +1778,15 @@ namespace menu_file
 				for (; !error && it != end; it.increment(error))
 				{
 					const auto& entry = *it;
-					if (!entry.is_regular_file())
+					std::error_code type_error{};
+					if (entry.is_directory(type_error) && already_scanned(entry.path())) it.disable_recursion_pending();
+					if (!entry.is_regular_file(type_error))
 					{
 						continue;
 					}
 
-					auto extension = entry.path().extension().string();
-					std::transform(extension.begin(), extension.end(), extension.begin(), [](const unsigned char c)
-					{
-						return static_cast<char>(std::tolower(c));
-					});
-
-					if (extension == ".menu")
+					// Compare wide names: string() throws on names outside the ANSI code page.
+					if (!_wcsicmp(entry.path().extension().c_str(), L".menu"))
 					{
 						const auto resolved = std::filesystem::weakly_canonical(entry.path(), error);
 						if (error) { error.clear(); continue; }
@@ -1786,6 +1794,7 @@ namespace menu_file
 						parse_and_register(entry.path());
 					}
 				}
+				scanned.push_back(root);
 			}
 		}
 
