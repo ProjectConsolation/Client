@@ -1280,6 +1280,16 @@ namespace menu_file
 				pending_scaleform_screen.clear();
 				frontend_match_active = false;
 			}
+			// Steam membership survives the match. Let the frontend start in the lobby, as
+			// UI_SetActiveMenu (102DFD20, case 11) does natively, instead of showing the main menu first.
+			if (frontend_return_requested && steam_lobby_return_pending)
+			{
+				steam_lobby_return_pending = false;
+				frontend_return_requested = false;
+				frontend_transition = true;
+				name = "mpxblobbymatch";
+				game::Dvar_SetFromStringByName("sf_current_menu", name);
+			}
 			restore_scaleform(frontend_transition);
 			frontend_screen_hook.invoke<void>(name);
 		}
