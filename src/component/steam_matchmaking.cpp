@@ -1331,6 +1331,9 @@ namespace steam_matchmaking
 					const auto value = xp >= 0 ? std::to_string(xp) : "";
 					if (value != mm->GetLobbyMemberData(lobby_, SteamUser()->GetSteamID(), "csl_rankxp"))
 						mm->SetLobbyMemberData(lobby_, "csl_rankxp", value.c_str());
+					const auto clan = clan_tag(SteamUser()->GetSteamID());
+					if (clan != mm->GetLobbyMemberData(lobby_, SteamUser()->GetSteamID(), "csl_clan"))
+						mm->SetLobbyMemberData(lobby_, "csl_clan", clan.c_str());
 				}
 				// Presentation-only adapter: never fabricate a native party or use
 				// these row indices for LIVE kick/gamercard commands.
@@ -1342,7 +1345,7 @@ namespace steam_matchmaking
 						const auto member = lobby_.IsValid() ? mm->GetLobbyMemberByIndex(lobby_, i) : SteamUser()->GetSteamID();
 						const auto* display = lobby_.IsValid() ? mm->GetLobbyMemberData(lobby_, member, "csl_display_name") : nullptr;
 						const auto* persona = member == SteamUser()->GetSteamID() ? SteamFriends()->GetPersonaName() : SteamFriends()->GetFriendPersonaName(member);
-						name = steam_friends::label(display && *display ? display : persona);
+						name = lobby_clan(member) + steam_friends::label(display && *display ? display : persona);
 						name += lobby_rank(member);
 						if (lobby_.IsValid() && member == mm->GetLobbyOwner(lobby_)) name += " (HOST)";
 					}
@@ -1356,7 +1359,7 @@ namespace steam_matchmaking
 				// only the local user; never promote matched strangers into it.
 				game::Dvar_SetFromStringByName("csl_party_count", online ? "1" : "0");
 				game::Dvar_SetFromStringByName("csl_party_name0", online
-					? (steam_friends::label(SteamFriends()->GetPersonaName()) + lobby_rank(SteamUser()->GetSteamID())).c_str() : "");
+					? (lobby_clan(SteamUser()->GetSteamID()) + steam_friends::label(SteamFriends()->GetPersonaName()) + lobby_rank(SteamUser()->GetSteamID())).c_str() : "");
 			}
 
 			int local_rank_xp() const
@@ -1368,6 +1371,27 @@ namespace steam_matchmaking
 				if (index >= 3498) return -1;
 				return index < 2000 ? *reinterpret_cast<const unsigned char*>(game::game_offset(0x1160BFB4) + index)
 					: std::max(0, *reinterpret_cast<const int*>(game::game_offset(0x1160A844) + index * 4));
+			}
+
+			// The member's tag without brackets, or nothing if they may not use it.
+			std::string clan_tag(const CSteamID member) const
+			{
+				const char* text = nullptr;
+				if (member == SteamUser()->GetSteamID())
+				{
+					const auto* clan = game::Dvar_FindVar("clanName");
+					if (clan && static_cast<unsigned char>(clan->type) == game::DVAR_TYPE_STRING) text = clan->current.string;
+				}
+				else if (lobby_.IsValid()) text = SteamMatchmaking()->GetLobbyMemberData(lobby_, member, "csl_clan");
+				const auto tag = steam_friends::label(text).substr(0, 4);
+				return tag.find_first_not_of(' ') != std::string::npos
+					&& steam_identity::clan_allowed(member.ConvertToUint64(), tag) ? tag : std::string();
+			}
+
+			std::string lobby_clan(const CSteamID member) const
+			{
+				const auto tag = clan_tag(member);
+				return tag.empty() ? tag : "[" + tag + "]";
 			}
 
 			std::string lobby_rank(const CSteamID member) const
@@ -1443,7 +1467,7 @@ namespace steam_matchmaking
 					{
 						const auto member = mm->GetLobbyMemberByIndex(lobby_, i);
 						const auto* display = mm->GetLobbyMemberData(lobby_, member, "csl_display_name");
-						name = steam_friends::label(display && *display ? display : SteamFriends()->GetFriendPersonaName(member));
+						name = lobby_clan(member) + steam_friends::label(display && *display ? display : SteamFriends()->GetFriendPersonaName(member));
 						name += lobby_rank(member);
 						if (member == mm->GetLobbyOwner(lobby_)) name += " (HOST)";
 					}
