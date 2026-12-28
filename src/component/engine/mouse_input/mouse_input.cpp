@@ -27,6 +27,7 @@ namespace mouse_input
 		bool native_mouse_state_verified = false;
 		bool menu_clip_hooked = false;
 		bool menu_cursor_free = false;
+		bool moving_window = false;
 		std::array<std::uint8_t, 6> original_clip_call{};
 		std::array<std::uint8_t, 5> original_mouse_event_call{};
 
@@ -141,6 +142,33 @@ namespace mouse_input
 				// QoS PC 102C36D0 is cdecl(force). Native mouse enablement and
 				// foreground checks remain authoritative; do not force capture ourselves.
 				reset_raw_motion();
+				utils::hook::invoke<void>(game::game_offset(0x102C36D0), 1);
+			}
+		}
+
+		void begin_window_move()
+		{
+			moving_window = true;
+			ClipCursor(nullptr);
+		}
+
+		void end_window_move(HWND hwnd)
+		{
+			if (!moving_window) return;
+			moving_window = false;
+
+			// What the native WM_MOVE handler would have saved.
+			const auto* fullscreen = game::Dvar_FindVar("r_fullscreen");
+			RECT window{};
+			if (fullscreen && !fullscreen->current.enabled && !IsIconic(hwnd) && GetWindowRect(hwnd, &window))
+			{
+				game::Dvar_SetFromStringByName("vid_xpos", std::to_string(window.left).c_str());
+				game::Dvar_SetFromStringByName("vid_ypos", std::to_string(window.top).c_str());
+			}
+
+			reset_raw_motion();
+			if (native_mouse_active() && !wants_free_menu_cursor() && GetForegroundWindow() == hwnd)
+			{
 				utils::hook::invoke<void>(game::game_offset(0x102C36D0), 1);
 			}
 		}
@@ -260,6 +288,13 @@ namespace mouse_input
 				}
 			}
 
+			// QoS WM_MOVE (102C4340) activates the mouse again, which clips the cursor and puts it in
+			// the middle of the window (102C35B0). While the player drags the title bar, Windows then
+			// moves the window after the cursor, until it has left the screen.
+			if (msg == WM_ENTERSIZEMOVE) begin_window_move();
+			else if (msg == WM_EXITSIZEMOVE) end_window_move(hwnd);
+			else if (msg == WM_MOVE && moving_window) return DefWindowProcA(hwnd, msg, wparam, lparam);
+
 			// Preserve native key clearing, activation and renderer handling first.
 			// Then release even when its mouseActive guard skipped deactivation.
 			const auto result = CallWindowProcA(original_wnd_proc, hwnd, msg, wparam, lparam);
@@ -354,6 +389,7 @@ namespace mouse_input
 				utils::hook::set(game::game_offset(0x102C364B), original_clip_call);
 			menu_clip_hooked = false;
 			menu_cursor_free = false;
+			moving_window = false;
 			// Restore code even if WM_DESTROY already cleared the game's HWND.
 			if (wnd_proc_hooked && get_window() && original_wnd_proc)
 				SetWindowLongPtrA(get_window(), GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(original_wnd_proc));

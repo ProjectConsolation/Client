@@ -2529,6 +2529,21 @@ namespace patches
 			utils::hook::set<std::uint8_t>(game::game_offset(0x103B383E), 0);
 		}
 
+		// WM_MOVE (QoS 102C4340) saves every windowed position from -4096 to 4096. A window that was last
+		// on a monitor that is gone now would open there: running and in Alt-Tab, but on no screen.
+		void keep_window_reachable(int& x, int& y, const int width)
+		{
+			// Part of the title bar that can be grabbed, without the outer edges.
+			const RECT title_bar{ x + 64, y + 8, x + std::max(width - 64, 65), y + 24 };
+			if (MonitorFromRect(&title_bar, MONITOR_DEFAULTTONULL)) return;
+
+			RECT work_area{};
+			SystemParametersInfoA(SPI_GETWORKAREA, 0, &work_area, 0);
+			console::warn("[window] saved position (%d, %d) is on no monitor; opening on the main one\n", x, y);
+			x = work_area.left;
+			y = work_area.top;
+		}
+
 		HWND __stdcall create_window_ex_stub(DWORD ex_style, LPCSTR class_name, LPCSTR window_name, DWORD style, int x, int y, int width, int height, HWND parent, HMENU menu, HINSTANCE inst, LPVOID param)
 		{
 			const auto named_class = class_name && !IS_INTRESOURCE(class_name);
@@ -2567,6 +2582,7 @@ namespace patches
 				{
 					x = dvar_int_value("vid_xpos", x);
 					y = dvar_int_value("vid_ypos", y);
+					if (!borderless) keep_window_reachable(x, y, width);
 				}
 
 				if (!fullscreen && borderless)
