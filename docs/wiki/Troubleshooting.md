@@ -27,6 +27,7 @@ Commands on this page go into the in-game [console](Console.md) (**F1**).
 | :--- | :--- |
 | The menu is empty or frozen after a match | Open the console, run `sf_restart` and close the console. |
 | The picture is stretched or a video setting broke it | See [Video And Performance](Video-And-Performance.md) and [Ultrawide Support](Ultrawide-Support.md). |
+| Text shows as squares or is in the wrong language | Create `localization.txt` in the game folder with the language on the first line, for example `russian` or `english`. The matching `zone\<language>` folder must exist. Without the file, Consolation uses the language that is installed. |
 | Wrong button icons | `seta ui_controllerIcons xbox` or `seta ui_controllerIcons ps3`. |
 
 ## Reporting A Bug

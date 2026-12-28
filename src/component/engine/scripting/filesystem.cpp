@@ -21,8 +21,76 @@ namespace filesystem
 	{
 		utils::hook::detour fs_startup_hook;
 		utils::hook::detour exec_hook;
+		utils::hook::detour localization_language_hook;
+		utils::hook::detour loc_language_hook;
 		std::string game_directory;
 		constexpr char iwd_folder[] = "consolation/main";
+
+		// g_languages, in the order of loc_language
+		constexpr const char* language_names[]
+		{
+			"english", "french", "german", "italian", "spanish", "british", "russian", "polish",
+			"korean", "taiwanese", "japanese", "chinese", "thai", "leet", "czech",
+		};
+		constexpr auto language_count = static_cast<int>(std::size(language_names));
+
+		// The game only reads these from zone/<language>/localization.txt; any other number opens the English file.
+		bool is_language_installed(const int language)
+		{
+			if (language < 0 || language >= language_count) return false;
+			if (language == 5 || language == 9 || (language >= 11 && language <= 13)) return false;
+			return utils::io::file_exists(game_directory + "/zone/" + language_names[language] + "/localization.txt");
+		}
+
+		// Like Win_InitLocalization in KisakCOD: the first line of localization.txt in the game folder names the language.
+		int read_localization_file()
+		{
+			std::string data;
+			if (!utils::io::read_file(game_directory + "/localization.txt", &data)) return -1;
+
+			if (data.starts_with("\xEF\xBB\xBF")) data.erase(0, 3);
+			auto name = data.substr(0, data.find('\n'));
+			while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back()))) name.pop_back();
+
+			for (auto language = 0; language < language_count; ++language)
+			{
+				if (_stricmp(name.data(), language_names[language])) continue;
+				if (is_language_installed(language)) return language;
+				break;
+			}
+
+			console::warn("localization.txt: language '%s' is not installed\n", name.substr(0, 32).data());
+			return -1;
+		}
+
+		// QoS replaced the file with GameLanguage in the registry, which all installations share. With an English and a
+		// Russian copy, one of them got the other's font and showed squares. Without a localization.txt, the registry
+		// therefore only counts if this copy has that language.
+		int get_language(const int registry_language)
+		{
+			static const auto file_language = read_localization_file();
+			if (file_language >= 0) return file_language;
+			if (is_language_installed(registry_language)) return registry_language;
+
+			for (auto language = 0; language < language_count; ++language)
+			{
+				if (is_language_installed(language)) return language;
+			}
+
+			return registry_language;
+		}
+
+		// 102C2AA0: selects the localization.txt with the strings of the startup messages
+		int localization_language_stub()
+		{
+			return get_language(localization_language_hook.invoke<int>());
+		}
+
+		// 103C9C30: value of loc_language, set on every file system start
+		int loc_language_stub()
+		{
+			return get_language(loc_language_hook.invoke<int>());
+		}
 
 		// Partial KisakCOD searchpath_s layout, verified against QoS PC
 		// FS_AddIwdFilesForGameDirectory (0x10271F30). QoS has no checksum fields.
@@ -481,6 +549,8 @@ namespace filesystem
 			fs_startup_hook.create(game::game_offset(0x10272D80), fs_startup_stub);
 			mount_iwds();
 			exec_hook.create(game::game_offset(0x103F5960), exec_stub);
+			localization_language_hook.create(game::game_offset(0x102C2AA0), localization_language_stub);
+			loc_language_hook.create(game::game_offset(0x103C9C30), loc_language_stub);
 
 			utils::hook::jump(game::game_offset(0x10274AA0), sys_default_install_path_stub);
 			utils::hook::call(game::game_offset(0x103F589B), exec_disk_log_stub);
