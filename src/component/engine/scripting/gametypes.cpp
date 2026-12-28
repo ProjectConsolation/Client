@@ -126,10 +126,12 @@ namespace gametypes
 			const auto cleanup = game::game_offset(0x103E21DC);
 			const unsigned char expected[] = {0x0F, 0x84, 0x2E, 0xFD, 0xFF, 0xFF};
 			unsigned char cleanup_bytes[] = {
-				0x68, 0, 0, 0, 0, 0xE8, 0x7A, 0xC7, 0xD2, 0xFF,
+				0x68, 0, 0, 0, 0, 0xE8, 0, 0, 0, 0,
 				0x33, 0xC0, 0x5F, 0x5E, 0x5B, 0x8B, 0xE5, 0x5D, 0xC3};
 			const auto lock = static_cast<std::uint32_t>(game::game_offset(0x105624F8));
 			std::memcpy(cleanup_bytes + 1, &lock, sizeof(lock));
+			const auto unlock = static_cast<std::uint32_t>(game::game_offset(0x1010E960) - (cleanup + 10));
+			std::memcpy(cleanup_bytes + 6, &unlock, sizeof(unlock));
 			if (std::memcmp(reinterpret_cast<const void*>(site), expected, sizeof(expected)) != 0
 				|| std::memcmp(reinterpret_cast<const void*>(cleanup), cleanup_bytes, sizeof(cleanup_bytes)) != 0)
 			{

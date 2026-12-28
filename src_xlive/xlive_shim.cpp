@@ -27,6 +27,7 @@
 #include "steam_ingress.hpp"
 #include "udp_receive_policy.hpp"
 #include "offline_identity.hpp"
+#include "../src/game/offsets.hpp"
 
 namespace
 {
@@ -62,7 +63,6 @@ namespace
 	constexpr DWORD xnet_get_xnaddr_online = 0x00000080;
 	constexpr BYTE xnet_qos_info_complete = 0x01;
 	constexpr BYTE xnet_qos_info_target_contacted = 0x02;
-	constexpr std::uintptr_t qos_base = 0x10000000;
 	constexpr std::uintptr_t dvar_find_var_addr = 0x10276040;
 	std::atomic<WORD> system_link_port{3074};
 	std::atomic<WORD> offline_bound_port{0};
@@ -296,7 +296,7 @@ namespace
 			return nullptr;
 		}
 
-		return reinterpret_cast<T>(reinterpret_cast<std::uintptr_t>(module) + ida_address - qos_base);
+		return reinterpret_cast<T>(game::offsets::resolve(ida_address, module, game::offsets::is_russian(module)));
 	}
 
 	dvar_s* find_dvar(const char* name)

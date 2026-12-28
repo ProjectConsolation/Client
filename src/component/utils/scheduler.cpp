@@ -96,7 +96,6 @@ namespace scheduler
 		task_pipeline pipelines[pipeline::count];
 		void* console_rect_original = nullptr;
 		bool renderer_call_installed = false;
-		constexpr std::array<unsigned char, 5> renderer_call_bytes{0xE8, 0x60, 0x16, 0x00, 0x00};
 		//utils::hook::detour g_run_frame_hook;
 		utils::hook::detour main_frame_hook;
 		utils::hook::detour g_shutdown_game_hook;
@@ -346,8 +345,7 @@ namespace scheduler
 			// Like KisakCOD R_EndFrame, drawing must precede list finalization.
 			// Keep this call-site adapter until frontend ownership is replaced.
 			const auto renderer_call = game::game_offset(0x103121BB);
-			if (std::memcmp(reinterpret_cast<const void*>(renderer_call),
-				renderer_call_bytes.data(), renderer_call_bytes.size()) != 0)
+			if (!game::is_call(0x103121BB, 0x10313820))
 				throw std::runtime_error("Unsupported frontend renderer callback site");
 			console_rect_original = reinterpret_cast<void*>(game::game_offset(0x10313820));
 			utils::hook::call(renderer_call, render_frame_stub);
@@ -362,7 +360,7 @@ namespace scheduler
 			stop_async_scheduler();
 			if (renderer_call_installed)
 			{
-				utils::hook::set(game::game_offset(0x103121BB), renderer_call_bytes);
+				utils::hook::call(game::game_offset(0x103121BB), console_rect_original);
 				renderer_call_installed = false;
 			}
 		}

@@ -3,12 +3,14 @@
 #include "component/engine/console/console.hpp"
 
 #include "game/game.hpp"
+#include "game/offsets.hpp"
 
 #include <utils/hook.hpp>
 
 namespace game
 {
 	HMODULE mp_dll = nullptr;
+	static bool russian_dll = false;
 
 	uintptr_t game_offset(uintptr_t ida_address)
 	{
@@ -16,9 +18,17 @@ namespace game
 		{
 			mp_dll = GetModuleHandleA("jb_mp_s.dll");
 			assert(mp_dll != nullptr);
+			russian_dll = offsets::is_russian(mp_dll);
 		}
 
-		return ida_address - 0x10000000 + reinterpret_cast<uintptr_t>(mp_dll);
+		return offsets::resolve(ida_address, mp_dll, russian_dll);
+	}
+
+	bool is_call(const uintptr_t ida_site, const uintptr_t ida_target)
+	{
+		const auto site = game_offset(ida_site);
+		return *reinterpret_cast<const std::uint8_t*>(site) == 0xE8
+			&& site + 5 + *reinterpret_cast<const std::int32_t*>(site + 1) == game_offset(ida_target);
 	}
 
 	void Cbuf_AddText(int controller, const char* text)

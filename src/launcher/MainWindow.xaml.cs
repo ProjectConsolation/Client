@@ -164,14 +164,14 @@ public partial class MainWindow : Window
         var directory = GameInstallation.Normalize(GameDirectoryBox.Text);
         var missing = GameInstallation.MissingFiles(directory);
         InstallStatus.Text = missing.Length == 0
-            ? "Client files found · English/French 1.1 required"
+            ? "Client files found · English/French/Russian 1.1 required"
             : $"{missing.Length} required file(s) missing · check Settings";
         InstallStatus.ToolTip = missing.Length == 0 ? directory : string.Join("\n", missing);
         BuildStatus.Text = InstallationInfo.ClientBuild(directory);
         if (File.Exists(Path.Combine(directory, "jb_mp_s.dll")))
         {
             using var stream = File.OpenRead(Path.Combine(directory, "jb_mp_s.dll"));
-            if (!InstallationInfo.IsSupported(stream)) InstallStatus.Text = "Unsupported/damaged game binary · English/French 1.1 required";
+            if (!InstallationInfo.IsSupported(stream)) InstallStatus.Text = "Unsupported/damaged game binary · English/French/Russian 1.1 required";
         }
     }
 

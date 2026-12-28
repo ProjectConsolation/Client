@@ -1,6 +1,7 @@
 #include <std_include.hpp>
 #include "loader/component_loader.hpp"
 #include "game/game.hpp"
+#include "game/offsets.hpp"
 #include <utils/string.hpp>
 #include <utils/flags.hpp>
 #include <utils/io.hpp>
@@ -22,7 +23,13 @@ namespace
 		"https://community.pcgamingwiki.com/files/file/1089-007-quantum-of-solace-patch/";
 	constexpr auto gfwl_update_url =
 		"https://community.pcgamingwiki.com/files/file/1012-microsoft-games-for-windows-live/";
-	constexpr std::uint32_t multiplayer_marker_rva = 0x0050502C;
+
+	// The Russian 1.1 is recognized by its exact build; everything else has to be the English/French 1.1.
+	std::uint32_t multiplayer_marker_rva()
+	{
+		return game::offsets::is_russian(GetModuleHandleA("jb_mp_s.dll"))
+			? game::offsets::russian_multiplayer_marker_rva : game::offsets::multiplayer_marker_rva;
+	}
 
 	bool has_system_xlive()
 	{
@@ -73,14 +80,14 @@ namespace
 	bool has_supported_multiplayer_marker(const std::filesystem::path& game_root)
 	{
 		const auto module_path = game_root / "jb_mp_s.dll";
-		const auto marker = utils::io::read_pe_string_rva(module_path.generic_string(), multiplayer_marker_rva);
+		const auto marker = utils::io::read_pe_string_rva(module_path.generic_string(), multiplayer_marker_rva());
 		return marker.has_value() && _stricmp(marker->c_str(), "multiplayer") == 0;
 	}
 
 	std::string read_multiplayer_marker_for_log(const std::filesystem::path& game_root)
 	{
 		const auto module_path = game_root / "jb_mp_s.dll";
-		const auto marker = utils::io::read_pe_string_rva(module_path.generic_string(), multiplayer_marker_rva);
+		const auto marker = utils::io::read_pe_string_rva(module_path.generic_string(), multiplayer_marker_rva());
 		return marker.value_or("<missing>");
 	}
 
@@ -123,7 +130,7 @@ namespace
 
 		const auto game_root = std::filesystem::path(utils::nt::get_host_module().get_folder());
 		const auto marker = read_multiplayer_marker_for_log(game_root);
-		printf("consolation: jb_mp_s.dll marker @ 0x%08X = '%s'\n", multiplayer_marker_rva, marker.c_str());
+		printf("consolation: jb_mp_s.dll marker @ 0x%08X = '%s'\n", multiplayer_marker_rva(), marker.c_str());
 
 		if (!has_supported_multiplayer_marker(game_root))
 		{

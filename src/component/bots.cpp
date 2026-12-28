@@ -776,9 +776,11 @@ namespace bots
 		void install_exact_damage_patch()
 		{
 			const auto site = game::game_offset(0x1016FC29);
-			constexpr unsigned char expected[] = {0x8B, 0xC5, 0xE8, 0x50, 0x66, 0x07, 0x00,
-				0xF3, 0x0F, 0x2A, 0x4C, 0x24, 0x20};
-			if (std::memcmp(reinterpret_cast<void*>(site), expected, sizeof(expected)) != 0)
+			constexpr unsigned char before[] = {0x8B, 0xC5};
+			constexpr unsigned char after[] = {0xF3, 0x0F, 0x2A, 0x4C, 0x24, 0x20};
+			if (std::memcmp(reinterpret_cast<void*>(site), before, sizeof(before)) != 0
+				|| !game::is_call(0x1016FC2B, 0x101E6280)
+				|| std::memcmp(reinterpret_cast<void*>(site + 7), after, sizeof(after)) != 0)
 			{
 				console::warn("Bots: damage patch skipped: unexpected engine instructions\n");
 				return;

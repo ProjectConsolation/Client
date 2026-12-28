@@ -1232,9 +1232,10 @@ namespace patches
 			const auto light_site = game::game_offset(0x102B3404);
 			constexpr unsigned char light_bytes[] = {0xF3, 0x0F, 0x10, 0x47, 0x10, 0x0F, 0x5A, 0xC0};
 			const auto ik_site = game::game_offset(0x1043C9DB);
-			constexpr unsigned char ik_bytes[] = {0xE8, 0x20, 0x38, 0xEF, 0xFF, 0x84, 0xC0};
+			constexpr unsigned char ik_bytes[] = {0x84, 0xC0}; // behind the call
 			if (std::memcmp(reinterpret_cast<const void*>(light_site), light_bytes, sizeof(light_bytes)) != 0
-				|| std::memcmp(reinterpret_cast<const void*>(ik_site), ik_bytes, sizeof(ik_bytes)) != 0)
+				|| !game::is_call(0x1043C9DB, 0x10330200)
+				|| std::memcmp(reinterpret_cast<const void*>(ik_site + 5), ik_bytes, sizeof(ik_bytes)) != 0)
 			{
 				console::warn("[movement] prone body patch skipped: unexpected engine instructions\n");
 				return;
@@ -1885,20 +1886,19 @@ namespace patches
 			struct call_patch
 			{
 				std::uintptr_t address;
-				std::array<unsigned char, 5> expected;
+				std::uintptr_t target;
 			};
 
 			constexpr std::array patches{
-				call_patch{0x10243D3E, {0xE8, 0xBD, 0xC1, 0x17, 0x00}},
-				call_patch{0x10243DAE, {0xE8, 0x0D, 0xB8, 0x17, 0x00}},
-				call_patch{0x103FA22E, {0xE8, 0xCD, 0x5C, 0xFC, 0xFF}},
-				call_patch{0x103FA243, {0xE8, 0x78, 0x53, 0xFC, 0xFF}},
+				call_patch{0x10243D3E, 0x103BFF00},
+				call_patch{0x10243DAE, 0x103BF5C0},
+				call_patch{0x103FA22E, 0x103BFF00},
+				call_patch{0x103FA243, 0x103BF5C0},
 			};
 
 			for (const auto& patch : patches)
 			{
-				const auto site = game::game_offset(patch.address);
-				if (std::memcmp(reinterpret_cast<const void*>(site), patch.expected.data(), patch.expected.size()) != 0)
+				if (!game::is_call(patch.address, patch.target))
 				{
 					console::error("[patches - startup] skipped: unsupported remote-screen call at 0x%08X\n",
 						static_cast<unsigned int>(patch.address));
@@ -1908,7 +1908,7 @@ namespace patches
 
 			for (const auto& patch : patches)
 			{
-				utils::hook::nop(game::game_offset(patch.address), patch.expected.size());
+				utils::hook::nop(game::game_offset(patch.address), 5);
 			}
 			console::info("[patches - startup] PATCHED: disabled blocking startup render synchronization\n");
 		}
@@ -2494,10 +2494,17 @@ namespace patches
 					throw std::runtime_error("Unsupported engine instructions for video dvar patches");
 				}
 			};
-			check(0x103BE15B, "\xE8\xE0\x7E\xEB\xFF", 5);
-			check(0x103BE16D, "\xE8\x2E\x6A\xEB\xFF", 5);
+			const auto check_call = [](const std::uintptr_t address, const std::uintptr_t target)
+			{
+				if (!game::is_call(address, target))
+				{
+					throw std::runtime_error("Unsupported engine calls for video dvar patches");
+				}
+			};
+			check_call(0x103BE15B, 0x10276040);
+			check_call(0x103BE16D, 0x10274BA0);
 			check(0x102C448F, "\x6A\x40", 2);
-			check(0x102C44A8, "\xE8\xB3\x49\xFB\xFF", 5);
+			check_call(0x102C44A8, 0x10278E60);
 			check(0x103F6960, "\x6A\x40", 2);
 			check(0x103F6969, "\x6A\x1E", 2);
 			// QoS 1.1 RB_SwapBuffers adds a second limiter absent in KisakCOD.

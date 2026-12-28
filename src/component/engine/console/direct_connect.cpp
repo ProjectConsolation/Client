@@ -292,12 +292,11 @@ namespace direct_connect
         const auto version = xlive::is_local_shim_loaded() ? reinterpret_cast<transport_version>(
             GetProcAddress(shim, "ConsolationOfflineTransportVersion")) : nullptr;
         const auto call = game::game_offset(0x102F7084);
-        constexpr unsigned char expected[] = {0xE8, 0x57, 0x2A, 0xF5, 0xFF};
         if (!version || version() != 1 || !dedicated || !systemlink || !online || !running
             || static_cast<int>(dedicated->type) != game::DVAR_TYPE_INT
             || static_cast<int>(systemlink->type) != game::DVAR_TYPE_BOOL
             || static_cast<int>(online->type) != game::DVAR_TYPE_BOOL
-            || memcmp(reinterpret_cast<const void*>(call), expected, sizeof(expected)))
+            || !game::is_call(0x102F7084, 0x10249AE0))
         {
             console::error("[dedicated] local shim/native startup prerequisites missing; map commands not forwarded\n");
             return false;
@@ -330,9 +329,9 @@ namespace direct_connect
             game::dvar_flags::none), false, false);
         // SV_SpawnServer creates/processes its real System Link host session.
         // Suppress only its local membership call, retaining caller stack cleanup.
-        // QoS 1.1, rollback: restore expected bytes; runtime proof: zero local
+        // QoS 1.1, rollback: restore the call to 10249AE0; runtime proof: zero local
         // roster entry, native active session and remote gameplay after map load.
-        utils::hook::nop(call, sizeof(expected));
+        utils::hook::nop(call, 5);
         if (const auto window = *game::main_window; window && IsWindow(window)) ShowWindow(window, SW_HIDE);
         ready = true;
         console::info("[dedicated] native dedicated processing enabled; no local session member (startup still initializes graphics)\n");

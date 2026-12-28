@@ -2147,10 +2147,9 @@ namespace steam_matchmaking
 			const auto select = game::game_offset(0x10325190);
 			const auto cancel = game::game_offset(0x10323000);
 			constexpr unsigned char select_prefix[] = {0x51, 0x56, 0x57, 0x68};
-			constexpr unsigned char select_call[] = {0xE8, 0xA3, 0x0E, 0xF5, 0xFF};
 			constexpr unsigned char cancel_test[] = {0x00, 0x74, 0x50, 0x83, 0x3D};
 			if (std::memcmp(reinterpret_cast<const void*>(select), select_prefix, sizeof(select_prefix))
-				|| std::memcmp(reinterpret_cast<const void*>(select + 8), select_call, sizeof(select_call))
+				|| !game::is_call(0x10325198, 0x10276040)
 				|| std::memcmp(reinterpret_cast<const void*>(cancel + 6), cancel_test, sizeof(cancel_test)))
 			{
 				console::error("Steam Find Match: unsupported native command bytes; menu routing was not installed.\n");

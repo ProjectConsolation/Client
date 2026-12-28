@@ -114,8 +114,7 @@ namespace killcam_hud
 	{
 		const auto gate = game::game_offset(0x10285738);
 		const auto foreground = game::game_offset(0x102857F4);
-		if (std::memcmp(reinterpret_cast<const void*>(gate), "\xE8\x93\x37\x02\x00", 5)
-			|| std::memcmp(reinterpret_cast<const void*>(foreground), "\xE8\x87\x6D\x03\x00", 5))
+		if (!game::is_call(0x10285738, 0x102A8ED0) || !game::is_call(0x102857F4, 0x102BC580))
 		{
 			console::error("[killcam HUD] skipped: unsupported CG_Draw2D call sites\n");
 			return;

@@ -38,7 +38,7 @@ icon. These PNGs are embedded resources copied unchanged into `Assets/`, so the
 launcher never depends on Downloads or an installed game for its branding.
 The executable's Windows icon remains the existing Consolation `.ico`.
 
-- **Play:** launch the supported English/French 1.1 multiplayer installation.
+- **Play:** launch the supported English/French or Russian 1.1 multiplayer installation.
 - **Settings:** select the game root, save it and choose pre-launch update checking.
   After starting the game, the desktop launcher exits completely rather than
   minimizing. Failed launches keep it open; update/repair actions do not exit it.
@@ -143,7 +143,8 @@ their explicit Save buttons. Settings live in
 `%LOCALAPPDATA%/ProjectConsolation/launcher.json`.
 
 Before launch, the launcher checks the original multiplayer DLL on disk using
-the client's existing `multiplayer` marker at RVA `0x0050502C` and requires an
+the client's existing `multiplayer` marker at RVA `0x0050502C`
+(`0x0050648C` in the Russian 1.1, recognized by its build time) and requires an
 x86 PE32 image. It does not load the DLL. This is a compatibility check, not
 authentication or proof of the installation's language. Repair cannot replace
 an unsupported original `jb_mp_s.dll`; install the supported game patch.

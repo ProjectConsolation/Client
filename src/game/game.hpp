@@ -8,6 +8,10 @@ namespace game
 
 	uintptr_t game_offset(uintptr_t ida_address);
 
+	// Whether the instruction at ida_site is `call ida_target`. The distance between the two depends on the
+	// language of the game, so do not compare the bytes of a call.
+	bool is_call(uintptr_t ida_site, uintptr_t ida_target);
+
 	template <typename T>
 	class symbol
 	{

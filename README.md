@@ -2,7 +2,7 @@
 
 A work-in-progress project aimed at extending and improving the multiplayer PC port experience of [007: Quantum of Solace](https://en.wikipedia.org/wiki/007:_Quantum_of_Solace), a game that sits between <i>Call of Duty 4</i> (IW3) and <i>Call of Duty: World at War</i> (T4) on the Call of Duty engine.
 
-Currently this has only been tested and confirmed to work on the English/French `1.1` version.
+Currently this has only been tested and confirmed to work on the English/French `1.1` version. Support for the Russian `1.1` version is new and has not been played yet.
 
 For installation help, launch setup, features, and common questions, use the wiki:
 
@@ -27,7 +27,7 @@ Nightly builds are provided **strictly for testing purposes** and should not be 
 
 Obtain the game from **MyAbandonware**.
 
-Only the **English/French 1.1** release is supported right now.
+Only the **English/French 1.1** and **Russian 1.1** releases are supported right now.
 
 Unsupported setups currently include:
 

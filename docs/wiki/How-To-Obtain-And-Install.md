@@ -6,7 +6,7 @@ Obtain **007: Quantum of Solace** from **MyAbandonware**.
 
 This is currently the recommended source because it hosts the **English/French build** that works with Project: Consolation and also hosts the **1.1 patch** you need to install.
 
-Only the **English/French 1.1** release is supported right now.
+Only the **English/French 1.1** and **Russian 1.1** releases are supported right now.
 
 Unsupported setups currently include:
 
