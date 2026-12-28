@@ -91,8 +91,8 @@ namespace match_bots
 		{
 			scheduler::once([]
 			{
-				enabled = dvars::Dvar_RegisterBool("csl_bots", 0, "Add bots to your own matches (Match Options)", game::dvar_flags::saved);
-				count = dvars::Dvar_RegisterInt("csl_bots_count", "Number of bots in your own matches when csl_bots is on", 5, 1, maximum, game::dvar_flags::saved);
+				enabled = dvars::Dvar_RegisterBool("sv_bots", 0, "Add bots to your own matches (Match Options)", game::dvar_flags::saved);
+				count = dvars::Dvar_RegisterInt("sv_bot_count", "Number of bots in your own matches when sv_bots is on", 5, 1, maximum, game::dvar_flags::saved);
 			}, scheduler::main);
 			scheduler::loop(update, scheduler::main, 2s);
 		}
