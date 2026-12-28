@@ -304,6 +304,8 @@ namespace gametypes
 			return rawfile;
 		}
 
+		std::string add_custom_gametypes(const std::string& list);
+
 		game::XAssetHeader db_find_xasset_header_internal_stub(const game::XAssetType type, const char* name, const int create_default)
 		{
 			// QoS PC DB_FindXAssetHeaderInternal (103E1EE0) acquires the
@@ -437,6 +439,31 @@ namespace gametypes
 			if (is_gametype_rawfile(type, name))
 			{
 				const auto normalized_name = normalize_gametype_path(name);
+				// QoS reads this list in UI_GetGameTypesList_FastFile (102DB6F0) at every UI
+				// start and in the server's list loader (101A2510) at every map start. Modes
+				// missing from it show their bare ID and are refused as g_gametype.
+				if (_stricmp(normalized_name.c_str(), GAMETYPES_LIST) == 0)
+				{
+					game::XAssetHeader header{};
+					header.rawfile = load_custom_gametype_rawfile(name);
+					if (!header.rawfile)
+					{
+						header = db_find_xasset_header_internal_hook.invoke<game::XAssetHeader>(type, name, create_default);
+					}
+					if (!rawfile_has_data(header.rawfile)) return header;
+
+					std::string data(header.rawfile->buffer, header.rawfile->len);
+					while (!data.empty() && data.back() == '\0') data.pop_back();
+					const auto extended = add_custom_gametypes(data);
+					if (extended == data) return header;
+
+					// Cached by content: the installed modes can change when a zone loads.
+					const auto key = "gametypes:" + extended;
+					auto& cache = loaded_gametype_rawfiles();
+					if (!cache.contains(key)) cache[key] = make_rawfile(normalized_name, extended);
+					header.rawfile = cache.at(key);
+					return header;
+				}
 				if (auto* rawfile = load_custom_gametype_rawfile(name))
 				{
 					// Explicit disk overrides keep their author's policies.
@@ -690,6 +717,35 @@ namespace gametypes
 			append_patch_gametype_ids(ids, known_ids);
 			append_disk_gametype_ids(ids, known_ids);
 			return ids;
+		}
+
+		std::string add_custom_gametypes(const std::string& list)
+		{
+			// Both native readers print a warning and stop at 32 rows; keep one spare.
+			const auto listed = parse_gametype_ids(list);
+			std::unordered_set<std::string> known_ids{};
+			for (auto id : listed)
+			{
+				std::transform(id.begin(), id.end(), id.begin(), [](const unsigned char letter)
+				{
+					return static_cast<char>(std::tolower(letter));
+				});
+				known_ids.insert(std::move(id));
+			}
+
+			std::vector<std::string> added{};
+			append_patch_gametype_ids(added, known_ids);
+			append_disk_gametype_ids(added, known_ids);
+
+			auto result = list;
+			auto count = listed.size();
+			for (const auto& id : added)
+			{
+				if (++count >= UI_GAMETYPE_MAX) break;
+				if (!result.empty() && result.back() != '\n') result += "\r\n";
+				result += id + "\r\n";
+			}
+			return result;
 		}
 
 		std::string parse_gametype_display_name(const std::string& data, const std::string& fallback)
