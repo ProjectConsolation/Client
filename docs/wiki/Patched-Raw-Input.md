@@ -1,6 +1,6 @@
 # Patched Raw Input
 
-Project: Consolation includes a patched raw mouse input feature for the PC version of *007: Quantum of Solace*.
+Raw mouse input is on by default. `seta m_rawInput 0` turns it off.
 
 ## Credits
 
@@ -18,7 +18,7 @@ This feature was adapted for *007: Quantum of Solace* from the raw mouse input w
 
 - `m_rawInput`
   - `0`: disabled
-  - `1`: enabled
+  - `1`: enabled (default)
 
 ## Notes
 
@@ -38,11 +38,6 @@ previous sample are reset when focus changes, preventing a queued camera jump
 on return. The verified native mouse-active flag is cleared so the engine can
 reacquire normally; controller settings and bindings are not changed.
 
-Requires a rebuilt client DLL and full restart. Runtime validation remains:
-Alt-Tab from menus and gameplay with raw input on/off, move onto another monitor,
-then return and check cursor confinement, camera movement and controller cursor
-visibility. Repeat while minimized. Source checks do not prove desktop behavior.
-
 ## Windowed menu cursor
 
 In windowed mode, menus using native absolute mouse input no longer confine the
@@ -54,5 +49,3 @@ display mode or require a new setting, and works with raw input on or off.
 
 The menu clip hook is scoped to the verified QoS PC 1.1 activation call, with
 instruction guards and shutdown restoration; it is not a global Windows API hook.
-Rebuild the client and test menu entry/exit, clicks outside and back, gameplay
-recapture, and controller-to-mouse switching before treating it as runtime verified.

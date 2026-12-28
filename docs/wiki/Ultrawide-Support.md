@@ -1,6 +1,8 @@
-﻿# Ultrawide Support
+# Ultrawide Support
 
 Project: Consolation includes experimental ultrawide support for custom aspect ratios and custom render resolutions in *007: Quantum of Solace* multiplayer.
+
+Most ultrawide monitors work with the normal resolution setting. If yours does not, use `setcustomres 3440x1440` with your own resolution.
 
 ## Experimental Status
 
@@ -16,7 +18,7 @@ Menus also currently seem a little broken in some cases, even when the in-game v
 
 The screenshot below shows an example of ultrawide gameplay with the current experimental support:
 
-![Ultrawide gameplay example](assets/ultrawide/ultrawide.png)
+![Ultrawide gameplay example](https://raw.githubusercontent.com/wiki/ProjectConsolation/Client/assets/ultrawide/ultrawide.png)
 
 ## Commands
 

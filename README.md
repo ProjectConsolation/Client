@@ -6,7 +6,7 @@ Currently this has only been tested and confirmed to work on the English/French 
 
 For installation help, launch setup, features, and common questions, use the wiki:
 
-- [How do I obtain the game?](https://github.com/ProjectConsolation/Client/wiki#how-do-i-obtain-the-game)
+- [How do I obtain the game?](https://github.com/ProjectConsolation/Client/wiki/How-To-Obtain-And-Install#how-do-i-obtain-the-game)
 - [Controller support](https://github.com/ProjectConsolation/Client/wiki/Controller-Support)
 - [Crash debugging](https://github.com/ProjectConsolation/Client/wiki/Crash-Debugging)
 

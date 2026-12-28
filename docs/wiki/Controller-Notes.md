@@ -1,4 +1,6 @@
-# Controller Support
+# Controller Notes
+
+> Technical notes for developers and testers. Players: see [Controller Support](Controller-Support.md).
 
 ## Original Xbox configuration references
 
@@ -27,9 +29,7 @@ Under OPTIONS → CONTROLS → MULTIPLAYER → CONTROLLER, the menu exposes:
 | `gpad_stick_pressed` | MENU STICK THRESHOLD |
 
 Controller artwork overrides and detection are documented below. Video-related
-menu equivalents are listed in [Patched Dvars](Patched-Dvars).
-
-This page describes current controller support and how it behaves in-game.
+menu equivalents are listed in [Patched Dvars](Patched-Dvars.md).
 
 ## Current Status (WIP)
 
@@ -136,3 +136,20 @@ movies, refresh this zone too; already loaded movies require a full restart.
 - Finish stabilizing the SDL polling path
 - Allow choosing backend (`XInput` vs `SDL`)
 - Validate native PlayStation HID behavior, hotplug and output features across USB/Bluetooth devices.
+
+## Prompts and input switching
+
+`controller_status` reports connected devices, active input source and the resolved controller icon family. The archived string dvar `ui_controllerIcons` accepts `auto` (default), `xbox`, or `ps3`. Auto selects Xbox for XInput and PS3 for other supported controller families; explicit values override the artwork without changing bindings. Unknown values use auto. Use `seta ui_controllerIcons ps3` for a PlayStation controller exposed through an XInput wrapper, or `seta ui_controllerIcons auto` to restore detection.
+
+Native binding prompts use live key bindings and switch back to PC binding text on keyboard input, mouse clicks/wheel or foreground mouse movement, regardless of the artwork override. PC activity also disables controller aiming immediately. Returning requires neutral sticks/triggers, released PC keys/buttons, at least 750 ms without PC activity, and a fresh controller gesture; continuous stick movement, repeats and reconnects cannot bypass it. Install the updated bundled `consolation/zone/common_consolation.ff` and restart; absent materials fall back to readable button names. No loose controller PNGs are needed at runtime.
+
+## Other dvars
+
+| Dvar | Default | Purpose |
+| :--- | :--- | :--- |
+| `gpad_menu_scroll_delay_first` | `420` | Delay in ms before a held direction repeats in menus |
+| `gpad_menu_scroll_delay_rest` | `210` | Delay in ms between repeats |
+| `gpad_menu_scroll_delay_min` | `50` | Shortest delay once accelerated |
+| `gpad_menu_scroll_accel_time` | `1500` | Time in ms to reach full speed |
+| `gpad_debug` | `0` | Print controller debug information |
+| `gpad_present`, `gpad_in_use` | | Read-only state: connected, and currently used |

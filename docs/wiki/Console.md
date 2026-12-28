@@ -1,6 +1,6 @@
 # Console
 
-Project: Consolation includes a custom in-game console overlay with its own rendering, input handling, history, scrolling, autocomplete, and full-console mode.
+Press **F1** in the game to open the console, type a command and press **Enter**. **Tab** completes names. See [Commands](Commands.md) and [Patched Dvars](Patched-Dvars.md) for what you can type.
 
 ## Credits
 
@@ -12,7 +12,7 @@ The in-game console reimplementation was ported from the AlterWare / XLabs / mom
 
 The screenshot below shows the custom in-game console overlay:
 
-![Console example](assets/console/console.png)
+![Console example](https://raw.githubusercontent.com/wiki/ProjectConsolation/Client/assets/console/console.png)
 
 ## Main Keys
 
@@ -71,4 +71,3 @@ The screenshot below shows the custom in-game console overlay:
 - `Shift + Tab` is intended for normal output viewing.
 - `Ctrl + Shift + Tab` is intended for a larger fullscreen-style console view.
 - Copy uses `Shift + Ctrl + C` instead of plain `Ctrl + C` so the console does not take over the normal system shortcut. During development this made it much easier to keep clipboard-based screenshots and other normal desktop copy flows working.
-

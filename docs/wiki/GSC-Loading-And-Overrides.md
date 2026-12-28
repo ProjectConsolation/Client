@@ -28,7 +28,7 @@ Example showcase:
 
 Live GSC reload is currently disabled. The experimental implementation bypassed native script finalization and intercepted the VM dispatcher, which could corrupt script variable state during map startup. Disk-backed script loading and overrides remain supported; restart the map after changing a script.
 
-### October 5 investigation
+### Why it is disabled (technical)
 
 The QoS PC finalizer at `0x1022E300` clears the script-loading flag at
 `0x118D5250` and releases and zeros four compiler object roots at

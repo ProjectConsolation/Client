@@ -24,6 +24,10 @@ Converts the active profile config into the custom `consolation_mp.cfg` workflow
 
 This is the main migration-style command for moving into Project: Consolation's custom runtime config.
 
+### `profile_sync_config`
+
+Loads the custom `consolation_mp.cfg` into the active game profile again.
+
 ### `profile_dedupe_config`
 
 Cleans up duplicate dvar assignments in the custom runtime config.

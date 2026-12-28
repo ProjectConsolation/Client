@@ -19,7 +19,7 @@ Use the `xlive.dll` that comes with Consolation. Do not install Games for Window
 
 ## Good To Know
 
-- **Controls:** choose a gamepad layout in Steam Input. See [Controller Support](ControllerSupport.md).
+- **Controls:** choose a gamepad layout in Steam Input. See [Controller Support](Controller-Support.md).
 - **Typing:** press **Steam + X** for the on-screen keyboard.
 - **Updates:** the automatic updater needs PowerShell, which Proton does not have. Download the new build and copy its files into the game folder.
 - **Desktop launcher:** it needs the .NET 10 desktop runtime, so start `JB_Launcher_s.exe` directly.
