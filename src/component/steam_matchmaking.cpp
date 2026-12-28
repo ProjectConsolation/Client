@@ -9,6 +9,7 @@
 #include "engine/console/ip_endpoint.hpp"
 #include "engine/patches/xlive.hpp"
 #include "engine/scripting/menu_file.hpp"
+#include "steam_app_id.hpp"
 #include "steam_identity.hpp"
 #include "steam_companion.hpp"
 #include "steam_transport.hpp"
@@ -326,17 +327,29 @@ namespace steam_matchmaking
 					unavailable("Cannot inspect steam_appid.txt; not overriding the configured identity.");
 					return;
 				}
-				if (!GetEnvironmentVariableA("SteamAppId", nullptr, 0) &&
-					!GetEnvironmentVariableA("SteamGameId", nullptr, 0) && !has_appid_file)
+				const auto environment = [](const char* name) -> std::string
 				{
-					const auto default_id = std::to_string(CSL_STEAM_APP_ID);
-					if (!SetEnvironmentVariableA("SteamAppId", default_id.c_str()))
+					char value[64]{};
+					const auto size = GetEnvironmentVariableA(name, value, sizeof(value));
+					return size < sizeof(value) ? value : "";
+				};
+				std::string file_id;
+				if (has_appid_file)
+				{
+					std::ifstream file("steam_appid.txt");
+					std::getline(file, file_id);
+				}
+				const auto app_id = select_app_id(environment("SteamAppId"), environment("SteamGameId"),
+					has_appid_file, file_id, CSL_STEAM_APP_ID);
+				if (!app_id.empty())
+				{
+					if (!SetEnvironmentVariableA("SteamAppId", app_id.c_str()))
 					{
-						unavailable("Cannot set the default Steam App ID.");
+						unavailable("Cannot set the Steam App ID.");
 						return;
 					}
-					console::info("Steam: using configured default App ID %s%s.\n", default_id.c_str(),
-						CSL_STEAM_APP_ID == 480 ? " (Spacewar development test, not a release identity)" : "");
+					console::info("Steam: using App ID %s%s.\n", app_id.c_str(),
+						app_id == "480" ? " (Spacewar development test, not a release identity)" : "");
 				}
 				// Load only a redistributable explicitly installed beside the host.
 				// Keep the module resident: delay imports and SDK callback destructors

@@ -176,7 +176,8 @@ without SDK support also warns and retains offline play.
 
 Initialization supplies the configured build-time App ID automatically when no
 `SteamAppId`/`SteamGameId` launch environment or `steam_appid.txt` in the working
-directory exists. It sets only the current process environment, never overwrites
+directory exists. An invalid ID, such as the `SteamAppId=0` of a non-Steam
+shortcut, counts as missing. It sets only the current process environment, never overwrites
 the file, and prints the selected default. `--steam-app-id=<ID>` selects a different
 authorized ID during solution generation. The current default **480** is explicitly
 a Spacewar development probe, not a finished release identity. Its Steam title

@@ -93,4 +93,7 @@ namespace utils::nt
 	__declspec(noreturn) void terminate(uint32_t code = 0);
 
 	utils::nt::library get_host_module();
+
+	// True under Wine and Proton, for example on a Steam Deck.
+	bool is_wine();
 }

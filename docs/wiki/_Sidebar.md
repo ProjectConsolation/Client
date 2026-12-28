@@ -1,4 +1,5 @@
 - [[Home]]
+- [[Steam Deck]]
 - Extended Features
   - [[Extended Features]]
   - [[Bots]]

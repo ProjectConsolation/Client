@@ -1,6 +1,7 @@
 #include <std_include.hpp>
 #include "steam_companion.hpp"
 #include "engine/console/console.hpp"
+#include <utils/nt.hpp>
 #include <TlHelp32.h>
 #include <atomic>
 
@@ -10,6 +11,8 @@ namespace steam_companion
     {
         DWORD steam_pid()
         {
+            // Proton's steam.exe is only a stand-in for the Linux client; there is nothing to attach to.
+            if (utils::nt::is_wine()) return 0;
             SYSTEM_INFO system{};
             GetNativeSystemInfo(&system);
             if (system.wProcessorArchitecture != PROCESSOR_ARCHITECTURE_AMD64) return 0;

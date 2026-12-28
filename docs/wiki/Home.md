@@ -9,6 +9,7 @@ Use this wiki for installation help, launch setup, controller notes, patched sys
 ## Quick Links
 
 - [How to obtain and install the game](How-To-Obtain-And-Install.md)
+- [Steam Deck](Steam-Deck.md)
 - [Controller Support](ControllerSupport.md)
 - [Crash Debugging](CrashDebugging.md)
 

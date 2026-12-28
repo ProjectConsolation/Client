@@ -284,4 +284,10 @@ namespace utils::nt
 		static utils::nt::library host{};
 		return host;
 	}
+
+	bool is_wine()
+	{
+		static const bool wine = GetProcAddress(GetModuleHandleA("ntdll.dll"), "wine_get_version") != nullptr;
+		return wine;
+	}
 }
