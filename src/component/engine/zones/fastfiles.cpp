@@ -40,7 +40,6 @@ namespace fastfiles
 		utils::hook::detour cm_world_init_hook;
 		utils::hook::detour sv_game_init_hook;
 		utils::hook::detour reflection_probe_nearest_hook;
-		utils::hook::detour bind_image_hook;
 		void* db_create_default_asset_original = nullptr;
 		void* cm_load_map_original = nullptr;
 		void* db_load_xasset_original = nullptr;
@@ -56,7 +55,6 @@ namespace fastfiles
 		std::uintptr_t renderer_reflection_probe_secondary_continue = 0;
 		std::uintptr_t renderer_reflection_probe_secondary_skip = 0;
 		std::uintptr_t reflection_probe_table_continue = 0;
-		void* bind_image_original = nullptr;
 		// One empty 16-byte record for every 8-bit probe index.
 		unsigned char missing_reflection_probes[256 * 16]{};
 		std::uintptr_t gfx_world_pointer_address = 0;
@@ -1254,20 +1252,6 @@ namespace fastfiles
 			}
 		}
 
-		// 10385910 binds an image to a sampler: ESI = sampler, cdecl (state, sampler
-		// flags, image). It reads image+4 unchecked, so keep the old binding instead.
-		__declspec(naked) void bind_image_stub()
-		{
-			__asm
-			{
-				cmp dword ptr[esp + 0Ch], 0
-				je no_image
-				jmp dword ptr[bind_image_original]
-			no_image:
-				ret
-			}
-		}
-
 		__declspec(naked) void renderer_reflection_probe_stub()
 		{
 			__asm
@@ -1642,8 +1626,6 @@ namespace fastfiles
 			reflection_probe_table_continue = game::game_offset(0x103B3B02);
 			utils::hook::nop(probe_table_store, 6);
 			utils::hook::jump(probe_table_store, reflection_probe_table_stub);
-			bind_image_hook.create(game::game_offset(0x10385910), bind_image_stub);
-			bind_image_original = bind_image_hook.get_original();
 			// Exit-time dump: 0x103678C9 read 0x13BC through a missing Xenon-world
 			// surface-remap table. Reuse the tree's contiguous firstSurface index.
 			renderer_surface_remap_continue = game::game_offset(0x103678CD);

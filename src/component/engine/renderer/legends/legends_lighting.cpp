@@ -108,6 +108,11 @@ namespace legends_lighting
 		{
 			__asm
 			{
+				// 10385910 reads image+4 unchecked. Converted worlds can bind a
+				// missing probe image, so keep the old binding instead. MinHook
+				// allows one detour per function: this guard has to live here.
+				cmp dword ptr [esp + 12], 0
+				je no_image
 				// Original inputs are ESI and three stack args, not EAX/ECX/EDX.
 				// The cdecl getter preserves ESI and returns the trampoline in EAX.
 				call native_sampler
@@ -131,6 +136,7 @@ namespace legends_lighting
 				add esp, 12
 				popad
 				popfd
+			no_image:
 				ret
 			}
 		}

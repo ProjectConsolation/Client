@@ -208,6 +208,16 @@ namespace
 		VirtualProtect(reinterpret_cast<LPVOID>(module), nt_header->OptionalHeader.SizeOfImage, PAGE_EXECUTE_READWRITE, &old_protect);
 	}
 
+	// This runs inside DllMain. Component cleanup joins the scheduler thread, which cannot start or
+	// stop while the loader lock is held, so it would hang here and the error would never be shown.
+	DECLSPEC_NORETURN void fail_startup(const char* message)
+	{
+		std::printf("[startup] %s\n", message);
+		std::fflush(stdout);
+		MessageBoxA(nullptr, message, "ERROR", MB_ICONERROR);
+		utils::nt::terminate(1);
+	}
+
 	bool main()
 	{
 		enable_dpi_awareness();
@@ -237,27 +247,19 @@ namespace
 		}
 		catch (const std::exception& error)
 		{
-			component_loader::pre_destroy();
-			MessageBoxA(nullptr, error.what(), "ERROR", MB_ICONERROR);
-			return false;
+			fail_startup(error.what());
 		}
 		catch (const char* error)
 		{
-			component_loader::pre_destroy();
-			MessageBoxA(nullptr, error, "ERROR", MB_ICONERROR);
-			return false;
+			fail_startup(error);
 		}
 		catch (const std::string& error)
 		{
-			component_loader::pre_destroy();
-			MessageBoxA(nullptr, error.data(), "ERROR", MB_ICONERROR);
-			return false;
+			fail_startup(error.data());
 		}
 		catch (...)
 		{
-			component_loader::pre_destroy();
-			MessageBoxA(nullptr, "Unknown startup failure", "ERROR", MB_ICONERROR);
-			return false;
+			fail_startup("Unknown startup failure");
 		}
 	}
 }
