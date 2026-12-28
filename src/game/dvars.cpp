@@ -668,6 +668,13 @@ namespace dvars
 					{
 						r_borderless = dvars::Dvar_RegisterBool("r_borderless", 0, "Do not use a border in windowed mode", game::dvar_flags::saved);
 					}
+					if (r_borderless)
+					{
+						// The profile's config is only read after the window exists. Dvar_WriteVariables (103ED240)
+						// saves dvars with this bit in gfxConfig.cfg instead, like r_fullscreen and vid_xpos.
+						r_borderless->flags = static_cast<game::dvar_flags>(r_borderless->flags | game::dvar_flags::saved);
+						r_borderless->_pad0[0] |= 1;
+					}
 					dvars::Dvar_RegisterBool("g_debugVelocity", 0, "[DEBUG] Print velocity information to console", game::dvar_flags::none);
 					dvars::Dvar_RegisterBool("g_debugLocalization", 0, "[DEBUG] Print information to console about unlocalized strings", game::dvar_flags::none);
 					bot_maxHealth = dvars::Dvar_RegisterInt("bot_maxHealth", "Bot health on next spawn; initialized from scr_player_maxhealth for each server", 100, 1, 1000, game::dvar_flags::cheat_protected);

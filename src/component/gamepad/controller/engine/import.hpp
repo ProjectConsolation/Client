@@ -14,6 +14,10 @@ namespace gamepad::unstable::controller::engine
   inline constexpr int DVAR_CHEAT = game::dvar_flags::cheat_protected;
 
   inline constexpr int K_ENTER = game::K_ENTER;
+  inline constexpr int K_INS = game::K_INS;
+  inline constexpr int K_DEL = game::K_DEL;
+  inline constexpr int K_F4 = game::K_F4;
+  inline constexpr int K_F5 = game::K_F5;
   inline constexpr int K_ESCAPE = game::K_ESCAPE;
   inline constexpr int K_UPARROW = game::K_UPARROW;
   inline constexpr int K_DOWNARROW = game::K_DOWNARROW;

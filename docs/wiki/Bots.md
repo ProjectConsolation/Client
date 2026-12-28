@@ -22,6 +22,19 @@ Examples:
 - try to recover when stuck
 - look for simple cover offsets during combat
 
+## Match Options
+
+**MATCH OPTIONS** of a private or System Link match has these rows in every game mode:
+
+| Row | Dvar | Values |
+| --- | --- | --- |
+| BOTS | `csl_bots` | adds bots to your own matches: 0 off (default), 1 on |
+| TOTAL BOTS | `csl_bots_count` | number of bots, 1 to 11, default 5 |
+| BOT SKILL | `bot_difficulty`, or `bots_skill` where it exists | skill of the bots |
+| BOT AI | `bots_ai` | only shown where it exists |
+
+`csl_bots` and `csl_bots_count` are saved. At least one player slot stays free of bots. Public Find Match games never get them.
+
 ## Names
 
 Bot names are loaded from:

@@ -94,6 +94,16 @@ namespace steam_transport
         if (!secure_ingress(lobby)) { shutdown(); return false; }
         lobby_ = lobby; game_port_ = game_port ? game_port : 1000;
         self_ = self; host_ = host;
+        // Loading a map blocks the main thread, and with it this bridge. That time does not count as
+        // idle: dropping the route then would change the port the game is connected to.
+        const auto now = GetTickCount64();
+        if (last_configure_ && now - last_configure_ > 1000)
+            for (auto& route : routes_)
+            {
+                route.used += now - last_configure_;
+                for (auto& local : route.locals) local.seen += now - last_configure_;
+            }
+        last_configure_ = now;
         if (members.size() > 18) members.resize(18);
         members_ = std::move(members);
         // Metadata is read by SteamID, not a claimed packet identity. Bind once,
@@ -123,7 +133,7 @@ namespace steam_transport
         {
             if ((self_ != host_ && it->peer != host_) ||
                 std::none_of(identities_.begin(), identities_.end(), [&](const auto& id) { return id.steam == it->peer; }) ||
-                std::find(members_.begin(), members_.end(), it->peer) == members_.end() || GetTickCount64() - it->used > 60000)
+                std::find(members_.begin(), members_.end(), it->peer) == members_.end() || (now > it->used && now - it->used > 60000))
             { revoke(it->bound_port); closesocket(it->socket); it = routes_.erase(it); }
             else ++it;
         }
@@ -196,7 +206,7 @@ namespace steam_transport
     void bridge::shutdown()
     {
         for (const auto& route : routes_) { revoke(route.bound_port); closesocket(route.socket); }
-        routes_.clear(); members_.clear(); identities_.clear(); pinned_.clear(); lobby_ = 0;
+        routes_.clear(); members_.clear(); identities_.clear(); pinned_.clear(); lobby_ = 0; last_configure_ = 0;
         // Never fall back to LAN ingress on teardown of an active Steam match.
         secure_ingress(0);
         if (winsock_) WSACleanup();

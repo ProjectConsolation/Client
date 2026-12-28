@@ -423,8 +423,12 @@ namespace mouse_input
 				gamepad::note_mouse_activity();
 			}
 
-			if (gamepad::should_hide_cursor() && (*game::keyCatchers & 0x10) == 0)
+			if (gamepad::should_hide_cursor())
 			{
+				// CL_DrawActive (102DFB60) draws the menu cursor while this is set. The next
+				// mouse movement ends controller use, and CL_MouseEvent sets it again.
+				if ((*game::keyCatchers & 0x10) != 0)
+					*reinterpret_cast<int*>(game::game_offset(0x113CFC58)) = 0;
 				return 0;
 			}
 

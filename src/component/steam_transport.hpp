@@ -23,6 +23,7 @@ namespace steam_transport
         std::uint64_t self_ = 0, host_ = 0;
         std::uint64_t lobby_ = 0;
         std::uint16_t game_port_ = 1000;
+        ULONGLONG last_configure_ = 0;
         bool winsock_ = false;
         route* find(std::uint64_t peer, std::uint16_t remote_port);
     public:

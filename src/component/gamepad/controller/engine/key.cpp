@@ -52,6 +52,14 @@ namespace gamepad::unstable::controller::engine
 
     bool is_scroll_key (engine_key k) noexcept { return is_dpad (k) || is_stick_key (k); }
 
+    bool on_screen (const char* name) noexcept
+    {
+      // Written by the movies' RootController when a screen opens.
+      const auto* screen = game::Dvar_FindVar ("sf_current_menu");
+      return screen != nullptr && static_cast<unsigned char> (screen->type) == game::DVAR_TYPE_STRING
+        && screen->current.string != nullptr && _stricmp (screen->current.string, name) == 0;
+    }
+
     int menu_key (engine_key k) noexcept
     {
       switch (k)
@@ -72,6 +80,14 @@ namespace gamepad::unstable::controller::engine
       case engine_key::dpad_right:
       case engine_key::apad_right:
       case engine_key::rstick_right: return K_RIGHTARROW;
+      // Gold plating, kick player, next leaderboard
+      case engine_key::button_y: return K_DEL;
+      // Leaderboard filter, or refresh a list. F5 is a vote in the lobby.
+      case engine_key::button_x:
+        return on_screen ("mpaccompleads") ? K_INS : on_screen ("mpxblobbymatch") ? 0 : K_F5;
+      // Map vote
+      case engine_key::button_lshldr: return on_screen ("mpxblobbymatch") ? K_F4 : 0;
+      case engine_key::button_rshldr: return on_screen ("mpxblobbymatch") ? K_F5 : 0;
       default: return 0;
       }
     }
@@ -275,8 +291,12 @@ namespace gamepad::unstable::controller::engine
 
     if (menu_or_console_active ())
     {
-      if (const int translated = menu_key (key); translated != 0)
+      // The key of a button can change with the screen: release the one that was pressed.
+      auto& held = held_menu_keys_[static_cast<size_t> (key) % held_menu_keys_.size ()];
+      if (event == key_event::pressed) held = menu_key (key);
+      if (const int translated = held != 0 ? held : menu_key (key); translated != 0)
         emit_key (translated, down, time);
+      if (!down) held = 0;
     }
     else if (static_cast<int> (key) < 0xE0)
     {

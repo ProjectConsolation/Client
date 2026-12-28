@@ -28,6 +28,18 @@ Open **OPTIONS > CONTROLS > CONTROLLER**, or use the console:
 
 Choosing a button layout replaces your controller bindings, but not your keyboard and mouse bindings. Tactical swaps melee and stance; the Alt layouts swap the grenade shoulder buttons.
 
+## Menu Buttons
+
+| Button | Action |
+| :--- | :--- |
+| A / Cross | Confirm |
+| B / Circle | Back |
+| X / Square | Refresh, or the leaderboard filter |
+| Y / Triangle | Toggle gold plating, kick player, or next leaderboard |
+| LB, RB / L1, R1 | Vote for map 1 or 2 in the match lobby |
+
+The mouse cursor hides while you use the controller and returns when you move the mouse. To force one icon style, use **CONTROLLER ICONS** in the controller settings.
+
 ## Common Problems
 
 - **PlayStation controller shows Xbox icons:** it runs through a wrapper such as Steam Input or DS4Windows. Use `seta ui_controllerIcons ps3`.

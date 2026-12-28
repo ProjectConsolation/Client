@@ -184,6 +184,10 @@ namespace gamepad
           unsigned next_scroll_ {0};
           unsigned scroll_hold_start_ {0};
           optional<mapping::engine_key> scroll_hold_key_;
+
+          // The keyboard key each controller key was pressed as in a menu.
+          //
+          array<int, 256> held_menu_keys_ {};
         };
       }
     }
