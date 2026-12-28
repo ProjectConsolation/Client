@@ -1,5 +1,9 @@
 # Project: Consolation Wiki
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/wiki/ProjectConsolation/Client/assets/consolation.png" alt="Project: Consolation" />
+</p>
+
 Project: Consolation improves the multiplayer of the PC version of *007: Quantum of Solace*: Steam matchmaking, controller support, bots, an in-game console, better video options, modding support and many fixes.
 
 It is still experimental. Nightly builds are for testing, and some features are unfinished.
