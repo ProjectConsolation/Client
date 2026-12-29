@@ -11,7 +11,7 @@ namespace fastfiles::model_light
     // this name gate when converted zones carry a validated lighting contract.
     inline constexpr std::string_view map_name = "mp_icehotel_lightgridtest";
     inline constexpr std::string_view companion_name = "mp_icehotel_lightgridtest_modellight";
-    inline constexpr std::string_view bundled_map_name = "mp_icehotel_bundletest";
+    inline constexpr std::string_view bundled_map_name = "mp_icehotel";
     inline constexpr int map_flags = 2;
     inline constexpr int companion_flags = 0x12;
     inline constexpr std::size_t max_batch = 8;

@@ -4,8 +4,8 @@
 
 namespace legends_postfx
 {
-	inline constexpr std::string_view bloom_test_map = "mp_icehotel_bundletest";
-	inline constexpr std::string_view bloom_test_world = "maps/mp/mp_icehotel_bundletest.d3dbsp";
+	inline constexpr std::string_view bloom_test_map = "mp_icehotel";
+	inline constexpr std::string_view bloom_test_world = "maps/mp/mp_icehotel.d3dbsp";
 	constexpr bool native_recovery_complete(std::uint32_t native_return) noexcept
 	{
 		// Caller tests AL, not the undefined upper bytes of the native char result.

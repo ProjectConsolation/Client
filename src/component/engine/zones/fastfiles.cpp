@@ -33,6 +33,8 @@ namespace fastfiles
 		utils::hook::detour db_create_default_asset_hook;
 		utils::hook::detour create_file_a_hook;
 		utils::hook::detour db_load_xassets_hook;
+		utils::hook::detour parse_weapon_store_items_hook;
+		const char* weapon_store_file{};
 		utils::hook::detour db_load_xasset_hook;
 		utils::hook::detour db_load_cmodel_hook;
 		utils::hook::detour db_load_map_ents_hook;
@@ -1509,9 +1511,27 @@ namespace fastfiles
 			return patch_zones;
 		}
 
-		// The game parses mp/buyableitems.txt once, on the first "precacheweapons" command, and keeps that list
-		// for good. If a menu ran it before the weapon pack linked, the pack's guns are missing from the store.
-		void refresh_weapon_store_items()
+		// The game parses mp/buyableitems.txt once, on the first "precacheweapons" command, and keeps that list for
+		// good. An override only becomes visible when DB_SyncXAssets work runs on a later frame, so the stock file
+		// can still be read after the weapon pack has loaded. Remember which file the list came from and compare.
+		const char* get_weapon_store_file()
+		{
+			const auto header = game::DB_FindXAssetHeader(game::ASSET_TYPE_RAWFILE, "mp/buyableitems.txt");
+			return header.rawfile ? header.rawfile->buffer : nullptr;
+		}
+
+		int parse_weapon_store_items_stub()
+		{
+			if (*reinterpret_cast<int*>(game::game_offset(0x11A76538)) <= 0)
+			{
+				weapon_store_file = get_weapon_store_file();
+			}
+
+			return parse_weapon_store_items_hook.invoke<int>();
+		}
+
+		// True once the list matches the file the game serves now.
+		bool refresh_weapon_store_items()
 		{
 			constexpr std::size_t item_size = 0x50;
 			constexpr std::size_t max_items = 128;
@@ -1520,15 +1540,27 @@ namespace fastfiles
 			const auto stale_count = *count;
 			if (stale_count <= 0)
 			{
-				// Not parsed yet: the game will read the overridden file itself.
-				return;
+				return false;
+			}
+
+			const auto* const file = get_weapon_store_file();
+			if (!file || file == weapon_store_file)
+			{
+				return true;
 			}
 
 			// The parser ORs attachment bits into each record, so old records have to be cleared first.
 			std::memset(reinterpret_cast<void*>(game::game_offset(0x12A87150)), 0, item_size * max_items);
 			*count = 0;
-			reinterpret_cast<int(__cdecl*)()>(game::game_offset(0x102AEB20))();
+			parse_weapon_store_items_stub();
 			game::Com_Printf(16, "Weapon store items reloaded: %d -> %d\n", stale_count, *count);
+			return true;
+		}
+
+		bool has_pending_asset_overrides()
+		{
+			// Entries queued by DB_LinkXAssetEntry, applied by 0x103E1510 from Com_Frame.
+			return *reinterpret_cast<int*>(game::game_offset(0x1080E944)) != 0;
 		}
 
 		void load_patch_fastfiles_after_common()
@@ -1553,7 +1585,11 @@ namespace fastfiles
 
 			if (has_zone(patch_zones.data(), static_cast<int>(patch_zones.size()), "csl_dlc01_wp"))
 			{
-				refresh_weapon_store_items();
+				scheduler::schedule([]()
+				{
+					return !has_pending_asset_overrides() && refresh_weapon_store_items()
+						? scheduler::cond_end : scheduler::cond_continue;
+				}, scheduler::main, 100ms);
 			}
 
 			const auto patch_mp_expected = has_zone(patch_zones.data(), static_cast<int>(patch_zones.size()), "patch_mp");
@@ -1647,6 +1683,7 @@ namespace fastfiles
 			create_file_a_hook.create(reinterpret_cast<void*>(CreateFileA), create_file_a_stub);
 			db_load_xassets_hook.create(game::DB_LoadXAssets, db_load_xassets_stub);
 			db_link_xasset_entry_hook.create(game::DB_LinkXAssetEntry, db_link_xasset_entry_stub);
+			parse_weapon_store_items_hook.create(game::game_offset(0x102AEB20), parse_weapon_store_items_stub);
 			// QoS PC 1.1 DB_CreateDefaultEntry uses EAX for type and one stack name argument.
 			// Diagnostic only: forward unchanged so missing defaults still fail natively.
 			db_create_default_asset_hook.create(game::game_offset(0x103E0120), db_create_default_asset_stub);

@@ -38,6 +38,7 @@ Some groups have their own page:
 | `cg_drawVersion` | Saved boolean dvar added by Project: Consolation. Draws the blue build-version string on the bottom status line. | Default: `1` |
 | `cg_drawVersionX` | Saved horizontal position from the left edge for the version string. | Default: `50`, Range: `-1024` to `1024` |
 | `cg_drawVersionY` | Saved inset from the bottom edge for the version string. | Default: `17`, Range: `-1024` to `1024` |
+| `cg_auto_pickup_knife` | Saved boolean dvar added by Project: Consolation. Picks up [throwing knives](Movement-And-Gameplay.md#throwing-knife) by walking over them. The host needs this client. | Default: `0` |
 | `cg_drawOrigin` | Draws live player origin and velocity below the active `cg_drawFPS` block. | Boolean |
 | `cg_drawMaterial` | `0` disables material diagnostics; `1` retains the stock material, surface, and contents labels; `2` adds the resolved render material's techset and texture/image bindings below them, using the same native diagnostic font, size and screen placement. Preserves the native trace and cheat protection. Replaces the separate `cg_drawTechset` toggle. | Integer (`0`-`2`) |
 | `cg_drawFPS` | Saved debug overlay mode. `1` draws FPS only; values `2` and higher draw the standard three-line FPS, frame-time, and triangle block. | `0` to `7` |
@@ -45,6 +46,8 @@ Some groups have their own page:
 | `cg_debugInfoCornerOffset` | Default value corrected to `0 0`. Affects the corner offset used by some debug-style HUD info such as `cg_drawFPS`. | Default: `0 0` |
 | `safeArea_horizontal` | Saved horizontal safe-area fraction used by HUD screen placement. | Default: `0.85`, Range: `0` to `1` |
 | `safeArea_vertical` | Saved vertical safe-area fraction used by HUD screen placement. | Default: `0.85`, Range: `0` to `1` |
+| `ui_hudStyle` | Style of the in-game HUD. `console` uses the lettering of the Xbox 360 version and its position of the scope hint; menus are not changed. Applies immediately and is saved. | Default: `pc`, Values: `pc`, `console` |
+| `r_legendsBloom` | Draws the original glow of maps ported from Legends (`mp_icehotel`). `0` uses the stock glow. | Default: `1` |
 | `monkeytoy` | Registered as writable. Useful for modding and development-oriented workflows where the stock restrictions are not wanted. | N/A |
 | `g_debugVelocity` | Custom debug boolean dvar. Prints velocity-related debug information to the console. | Boolean |
 | `g_debugLocalization` | Custom debug boolean dvar. Prints information about unlocalized strings to the console. | Boolean |

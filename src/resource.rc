@@ -96,6 +96,7 @@ END
 ID_ICON ICON "../required_files/icon.ico"
 IMAGE_SPLASH BITMAP "../required_files/jb.bmp"
 IMAGE_CONSOLE_LOGO BITMAP "../required_files/jblogo.bmp"
+CONSOLE_FONT RCDATA "../required_files/console_font.bin"
 
 #endif    // English (United States) resources
 /////////////////////////////////////////////////////////////////////////////

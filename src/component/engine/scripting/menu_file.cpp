@@ -983,9 +983,8 @@ namespace menu_file
 		bool frontend_was_away = false;
 		bool frontend_return_requested = false;
 		bool frontend_match_active = false;
-		bool frontend_systemlink_match = false;
-		bool frontend_match_origin_recorded = false;
-		bool return_systemlink_after_bootstrap = false;
+		// Screen to return to after the current match; null until one has started.
+		const char* frontend_match_screen = nullptr;
 		bool steam_match_lobby_active = false;
 		bool steam_lobby_return_pending = false;
 		bool steam_friends_active = false;
@@ -1264,6 +1263,7 @@ namespace menu_file
 			// UI_SetActiveMenu calls 102DC580 on return to the frontend too.
 			// Reset the pending route here; sf_current_menu is an AS callback and
 			// can still contain the old screen while this transition is pending.
+			const char* return_screen = nullptr;
 			frontend_transition = !name || _stricmp(name, "mpmainmenu") != 0;
 			frontend_return_requested = !frontend_transition;
 			if (frontend_return_requested)
@@ -1272,22 +1272,25 @@ namespace menu_file
 				const auto* error = game::Dvar_FindVar("com_errorMessage");
 				const bool has_error = error && static_cast<unsigned char>(error->type) == game::DVAR_TYPE_STRING
 					&& error->current.string && *error->current.string;
-				// Resume the native root before reopening System Link setup. Keep
-				// error destinations native; mpsyslink itself is only an Option popup.
-				return_systemlink_after_bootstrap = frontend_systemlink_match && !steam_match_lobby_active && !has_error;
-				frontend_systemlink_match = false;
-				frontend_match_origin_recorded = false;
+				// Error destinations stay native.
+				if (frontend_match_screen && !steam_match_lobby_active && !has_error) return_screen = frontend_match_screen;
+				frontend_match_screen = nullptr;
 				pending_scaleform_screen.clear();
 				frontend_match_active = false;
 			}
-			// Steam membership survives the match. Let the frontend start in the lobby, as
-			// UI_SetActiveMenu (102DFD20, case 11) does natively, instead of showing the main menu first.
+			// Steam membership survives the match.
 			if (frontend_return_requested && steam_lobby_return_pending)
 			{
 				steam_lobby_return_pending = false;
+				return_screen = "mpxblobbymatch";
+			}
+			// Let the frontend start on the screen the match came from, as UI_SetActiveMenu
+			// (102DFD20, cases 9 to 13) does natively, instead of showing the main menu first.
+			if (return_screen)
+			{
 				frontend_return_requested = false;
 				frontend_transition = true;
-				name = "mpxblobbymatch";
+				name = return_screen;
 				game::Dvar_SetFromStringByName("sf_current_menu", name);
 			}
 			restore_scaleform(frontend_transition);
@@ -1320,18 +1323,20 @@ namespace menu_file
 			// sf_current_menu can remain mpsyssetup throughout the entire match;
 			// never use that stale frontend screen to reopen a lobby over gameplay.
 			const auto connection_state = reinterpret_cast<const int*>(game::game_offset(0x111F45F8))[client];
-			if (connection_state == 10 && !frontend_match_origin_recorded)
+			if (connection_state == 10)
 			{
-				const auto* systemlink = game::Dvar_FindVar("systemlink");
-				frontend_systemlink_match = systemlink && systemlink->current.enabled;
-				frontend_match_origin_recorded = true;
+				// Steam public matches use the System Link transport too, so the systemlink dvar cannot tell
+				// them apart. Once public, a match stays public here even if its lobby is lost before the end.
+				const auto* public_match = game::Dvar_FindVar("csl_public_match");
+				if (public_match && public_match->current.enabled) frontend_match_screen = "mpxblivemain";
+				// mpsyssetup is the System Link lobby; mpsyslink is only a Create/Join popup.
+				else if (!frontend_match_screen) frontend_match_screen = "mpsyssetup";
 			}
 			if (connection_state >= 3) frontend_match_active = true;
 			if (frontend_match_active)
 			{
 				steam_friends_active = false;
 				clan_tag_active = false;
-				return_systemlink_after_bootstrap = false;
 				std::array<game::menuDef_t*, 16> open{};
 				std::copy_n(reinterpret_cast<game::menuDef_t**>(context + 2108), count, open.begin());
 				bool closed = false;
@@ -1404,18 +1409,6 @@ namespace menu_file
 					command::execute("sf_open mpxblobbymatch\n");
 				}
 				if (!_stricmp(screen->current.string, "mpxblobbymatch")) frontend_return_requested = false;
-				return;
-			}
-			if (return_systemlink_after_bootstrap && !_stricmp(screen->current.string, "mpmainmenu")
-				&& frontend_root_visible())
-			{
-				return_systemlink_after_bootstrap = false;
-				restore_scaleform(true);
-				// PC menuData: mpsyssetup is the actual host lobby/setup Screen.
-				// Its onEnterScreen only refreshes map/mode fields; StartServer is
-				// attached to its explicit Start Match item, not navigation here.
-				// mpsyslink is a Create/Join Option popup, not a standalone movie.
-				command::execute("sf_open mpsyssetup\n");
 				return;
 			}
 			// A queued sf_open can leave the previous screen reported for a frame.
@@ -1877,9 +1870,7 @@ namespace menu_file
 				return_frontend_page.clear();
 				frontend_was_away = false;
 				frontend_match_active = false;
-				frontend_systemlink_match = false;
-				frontend_match_origin_recorded = false;
-				return_systemlink_after_bootstrap = false;
+				frontend_match_screen = nullptr;
 				restore_scaleform(true);
 				if (auto* enabled = game::Dvar_FindVar("sf_enable")) set_scaleform_enabled(enabled, true);
 				utils::hook::invoke<int>(game::game_offset(0x102D8B90), context, "main");
@@ -2079,9 +2070,7 @@ namespace menu_file
 				frontend_transition = false;
 				frontend_return_requested = false;
 				frontend_match_active = false;
-				frontend_systemlink_match = false;
-				frontend_match_origin_recorded = false;
-				return_systemlink_after_bootstrap = false;
+				frontend_match_screen = nullptr;
 				local_loadout_active = false;
 				pending_scaleform_screen.clear();
 				return_frontend_page.clear();
@@ -2159,7 +2148,7 @@ namespace menu_file
 		steam_match_lobby_active = active;
 		if (!active) steam_lobby_return_pending = false;
 		game::Dvar_SetFromStringByName("csl_lobby_active", active ? "1" : "0");
-		if (active) { return_systemlink_after_bootstrap = false; return_frontend_page.clear(); }
+		if (active) return_frontend_page.clear();
 	}
 
 	void set_match_lobby_text(const std::string& item, const std::string& text)

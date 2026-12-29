@@ -37,7 +37,7 @@ namespace legends_lighting
 	}
 	constexpr bool is_bundled_model_lighting_world(std::string_view name)
 	{
-		return name == "maps/mp/mp_icehotel_bundletest.d3dbsp";
+		return name == "maps/mp/mp_icehotel.d3dbsp";
 	}
 	constexpr sampler_colour_space image_colour_space(std::string_view name, bool bundled_world)
 	{

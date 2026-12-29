@@ -17,7 +17,7 @@ namespace legends_postfx
 	{
 		// Experimental namespace is intentionally scoped to the generated test;
 		// retail maps/frontends never make this lookup or consume these settings.
-		if (current_map != "mp_icehotel_bundletest") return {bloom_settings_status::unsupported_map, {}};
+		if (current_map != "mp_icehotel") return {bloom_settings_status::unsupported_map, {}};
 		const auto name = "consolation/legends/" + std::string(current_map) + "/bloom.json";
 		std::vector<char> storage(1024 * 1024 + 1);
 		bloom_rawfile_copy copied{name, storage};

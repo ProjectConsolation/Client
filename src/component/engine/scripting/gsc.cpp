@@ -365,6 +365,24 @@ namespace gsc
 			return rawfile_ptr;
 		}
 
+		// score_popup.cpp shows the XP for a kill, so the script only shows it for everything else.
+		game::RawFile* show_kill_xp_once(const char* name, game::RawFile* rawfile)
+		{
+			constexpr auto file = "maps/mp/gametypes/_rank.gsc";
+			constexpr std::string_view popup = "self thread updateRankScoreHUD( value, label );";
+			if (!rawfile || !rawfile->buffer || _stricmp(file, name)) return rawfile;
+
+			std::string source = rawfile->buffer;
+			const auto start = source.find(popup);
+			if (start == std::string::npos) return rawfile;
+			source.insert(start, "if ( type != \"kill\" && type != \"headshot\" ) ");
+
+			static std::unordered_map<std::string, game::RawFile*> fixed; // by text: another zone may have another version
+			auto& result = fixed[source];
+			if (!result) result = make_rawfile(file, source);
+			return result;
+		}
+
 		game::RawFile* find_script(game::XAssetType type, const char* name, int allow_create_default)
 		{
 			auto* script = load_custom_script(name);
@@ -378,7 +396,7 @@ namespace gsc
 			utils::io::write_file(utils::string::va("gsc_dump/%s", name), rawfile->buffer);
 			console::debug("Dumped %s\n", name);
 #endif
-			return rawfile;
+			return show_kill_xp_once(name, rawfile);
 		}
 
 		void finish_script_loading_stub()

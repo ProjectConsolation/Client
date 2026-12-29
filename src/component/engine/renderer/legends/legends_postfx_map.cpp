@@ -46,7 +46,7 @@ namespace legends_postfx
 						published = map_state.publish(ticket, std::move(*loaded.value));
 				}
 				game::Com_Printf(16, published
-					? "^5[Legends] Bundled bloom assets ready; drawing remains disabled pending render-stage integration\n"
+					? "^5[Legends] Bundled bloom assets ready\n"
 					: "^3[Legends] Bundled bloom assets unavailable or changed during load (status=%d); native rendering retained\n",
 					static_cast<int>(loaded.status));
 			}

@@ -26,6 +26,7 @@ These settings are experimental. The host decides them, and every player should 
 | `pm_climbFirstPerson` | `0` | Server-replicated experimental camera option for native ladders, ledges and pipes. Same camera-only behavior as the mantle option; balance, generic transitions and wallhug retain their stock camera. Explicit `cg_thirdPerson` requests and death/spectator views are preserved. |
 | `pm_airborneBobScale` | `0` | Server-replicated float, range `0`–`1`. Scales native movement camera bob and the separate local weapon-bob translation while airborne and outside traversal. `0` suppresses these bob components; `1` restores stock amplitude. Both movement presets default to `0`; the dvar can still be changed afterward. Grounded bob, remote-player animation, velocity, recoil, landing effects, damage kick and body-bone animation are not changed. The weapon-bob adapter still needs rebuilt-client runtime testing. |
 | `pm_legacySwitching` | `0` | Server-replicated. `1` uses COD4 weapon handling: selecting the held weapon again while it is being put away readies it immediately, switching while sprinting plays no switch animation and blends out of the sprint, and sprinting no longer interrupts working the bolt of a bolt-action weapon. `0` keeps the stock behavior. Not part of the `pm_movement_mode` presets. |
+| `g_anyTwoWeapons` | `1` | Server-replicated. Players carry any two weapons, for example two primaries. With one weapon the use key adds the one on the ground; with two it swaps the held weapon for it, also a pistol. This also works while a P99 or Glock 18 is held, with which the stock game refuses every pickup. `0` restores the stock limits: one pistol and one primary, or two primaries with the perk. |
 
 
 Use `pm_movement_mode iw3` for sprint-to-ADS, retained ADS on damage, prone permission, disabled cover, first-person mantle/climb cameras and suppressed airborne bob. Use `pm_movement_mode stock` to restore all seven native policies. Individual controls remain adjustable after applying a preset; selecting a different preset replaces those adjustments. Re-entering the same preset does not reapply it. This does not reset unrelated jump/speed settings.
@@ -56,6 +57,15 @@ for COD4-style weapon handling. `0` restores stock behavior. When enabled:
 
 Native validity checks still decide whether a switch or cancellation is
 allowed. It replaces the short-lived `pm_weap_iw3switching` dvar.
+
+## Throwing Knife
+
+While the knife is held ready, reload, use or a weapon switch puts it away
+without throwing it and without using it up. Release the throw key before
+drawing it again. A hit always kills.
+
+A thrown knife has a yellow outline. Pick it up with the use key, or set `cg_auto_pickup_knife 1` to
+pick it up by walking over it. The host needs this client for the setting to work.
 
 ## Bullet Penetration
 

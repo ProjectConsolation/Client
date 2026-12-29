@@ -23,8 +23,10 @@ after the outgoing animation ends. Missing cache entries no longer count as load
 The initial screen and explicit suppressed-Out requests own their handoff directly:
 there is no outgoing timeline to signal completion. Already-cached screens start
 immediately; asynchronous screens retain their destination for `onLoadInit`.
-Superseded navigation cannot activate an old screen. System Link return waits for
-the main menu's native `Screen` resting frame, then requests `mpsyssetup`, the
+Superseded navigation cannot activate an old screen. After a match the frontend
+starts directly on the screen the match came from, without showing the main menu
+first: the Steam lobby (`mpxblobbymatch`) while it is still active, otherwise
+`mpxblivemain` for a public match, otherwise `mpsyssetup`, the
 System Link Create Game screen with Start Match, Select Map, Select Game Mode
 and Match Options. Opening that screen refreshes map/mode fields; it does not
 activate Start Match. PC `mpsyslink` is only the Create/Join Option popup, not
@@ -121,6 +123,19 @@ Both controls apply immediately and use the saved, non-cheat `cg_fov` and `com_m
 Ship both `common_consolation.ff` (menu movies/controller art) and `patch_consolation.ff` (gameplay scripts) under `consolation/zone/`. The script zone contains namespaced adaptations of retail respawn, killcam, match-clock and System Link money scripts, plus authored ambience source/placement inputs for all 12 retail MP maps. Namespaced lookup prevents later map-zone loading from replacing fixes. Explicit loose gametype overrides still take priority. Ambience retains runtime sound-alias validation rather than blindly enabling all CreateFX content. Install the matching client DLL and restart; regenerating assets alone does not update the lookup hook.
 
 `tools/package_patch_consolation.py` packages scripts from the local retail zone directory through the standalone `tools/patch_gameplay_scripts.cpp` asset transform utility. It rejects unsupported script anchors and existing output paths, and verifies the compressed fastfile by reading it back. Nightly packaging requires and hash-checks both zones; ordinary local builds do not generate a nightly.
+
+## HUD style
+
+`ui_hudStyle console` shows the in-game HUD in the style of the Xbox 360 version;
+`ui_hudStyle pc` (default) returns to the PC one. The change is immediate and saved.
+
+The 360 multiplayer HUD places its ammo, compass, objective and score elements
+like the PC version, so two things change: the lettering (the six text fonts, with
+their own glyph sheet and sizes) and the hint shown while aiming through a scope,
+which PC moves 10 units left and 40 up. Menus outside the HUD keep the PC font. The
+font is part of the client DLL (`required_files/console_font.bin`), so no extra file
+is needed. A font whose letters differ from the console's, as in some languages,
+stays as it is.
 
 ## Settings in the menus
 
