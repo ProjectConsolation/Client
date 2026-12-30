@@ -1,0 +1,3 @@
+1 ICON "suqos.ico"
+BINK2W64 RCDATA "../../deps/bink2/bink2w64.dll"
+STEAM_API64 RCDATA "../../deps/steam/steam_api64.dll"

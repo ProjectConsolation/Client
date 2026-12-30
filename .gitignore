@@ -1051,3 +1051,13 @@ tools/test_shared_map_assets.cpp
 /tools/*
 !/tools/premake5.exe
 !/tools/package-nightly.ps1
+
+# SUQOS x64
+/bin/
+/bin_x64/
+/backup/
+/build*.log
+/build-*errors.txt
+**/buildnumber.h
+**/buildnumber.txt
+/work/
